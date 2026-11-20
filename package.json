@@ -1,0 +1,42 @@
+{
+  "name": "freepost",
+  "version": "0.1.0",
+  "description": "Use Freepost from your terminal or AI agent",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "freepost": "dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js",
+    "skills/"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Youhai020616/freepost-agent"
+  },
+  "homepage": "https://github.com/Youhai020616/freepost-agent",
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=dist/cli.js",
+    "lint": "eslint src test --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "smol-toml": "^1.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@typescript-eslint/eslint-plugin": "^8.44.1",
+    "@typescript-eslint/parser": "^8.44.1",
+    "esbuild": "0.25.10",
+    "eslint": "^9.36.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.1"
+  }
+}
