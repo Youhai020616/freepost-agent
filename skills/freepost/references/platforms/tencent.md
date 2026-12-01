@@ -24,6 +24,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
+| Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops portrait images to 3:4 for the profile card, landscape images to 4:3 when the share card is available and square images to both available slots. Portrait videos offer only 3:4. WeChat Channels chooses covers for unfilled slots. A successful publication can carry a COVER_NOT_APPLIED warning. | configured, 2026-11-22, services/publisher/flows/tencent.py |
 | Structured tags | The publisher consumes at most five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/tencent.py |
 | Video duration and size limits | Unknown | — |
 <!-- END GENERATED -->

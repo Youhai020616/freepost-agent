@@ -4,7 +4,7 @@ Use Freepost from Claude Code, Codex, Cursor, or your terminal. The package talk
 
 ## Install
 
-After the npm release, use Node.js 20 or newer and run:
+Use Node.js 20 or newer and run:
 
 ```sh
 npx freepost setup
@@ -21,7 +21,7 @@ npx freepost doctor
 
 For non-interactive setup, supply `FREEPOST_API_KEY` through your environment or secrets manager, use a stored key, or pass `--key`. Prefer the environment over `--key` when shell history or process arguments are visible. The key stays out of the MCP configurations. The CLI and stdio server prefer `FREEPOST_API_KEY` over the stored key. Set `FREEPOST_API_URL` (or `FREEPOST_BASE_URL`) to an HTTPS service base URL or an HTTP loopback base URL for local testing. The default is `https://freepost.io`.
 
-Doctor checks authenticated MCP initialization and reports both CLI and server versions. It reports `null` for the key's scopes and plan, which the current server does not disclose on initialization. Review them in Freepost Settings.
+Doctor checks authenticated MCP initialization and reports both CLI and server versions. It reads the key's scopes and workspace plan from `GET /api/v1/me`. Older servers without that endpoint report `null` for those fields.
 
 ### Claude Code
 
@@ -90,6 +90,14 @@ npx freepost post <post-id>
 
 `draft`, `validate`, and `update` accept an inline JSON object, `@FILE`, or `-` for stdin. See the [Freepost API contract](https://freepost.io/api/v1/openapi.json) for input fields. For example, a draft's JSON can include `content`, `targetAccounts` (Freepost account IDs), optional `title` and `mediaIds`, and an `idempotencyKey` you retain for retries.
 
+For a single-video draft on Douyin, Xiaohongshu, Bilibili, or WeChat Channels (`tencent`), keep only the video ID in `mediaIds`. Set `targetSettings.coverMediaId` in the JSON, or pass `--cover-media-id ID` to `draft` with the ID of an image already in the workspace. The same JSON field is available to `posts_validate` and `posts_create` in both MCP modes.
+
+```sh
+npx freepost draft @draft-with-idempotency-key.json --cover ./cover.png
+```
+
+`--cover` uploads the local image and requires `media:read` and `media:write`. Drafts specifying a connected account also use `accounts:read` to check the platform. Each upload creates a media item. After an upload, retry the same draft with `--cover-media-id` and the printed image ID, using the original idempotency key.
+
 Ask the user to approve the exact content, destination, and time before publishing or scheduling. The bundled stdio tools require `confirmed: true`, and the CLI requires `--confirmed`. Freepost enforces `publish:write` for publishing and `schedules:write` for scheduling. Select those scopes when creating a key that needs them.
 
 ```sh
@@ -100,19 +108,38 @@ npx freepost publication <delivery-id>
 
 Reuse the same idempotency key for the same request after a lost response. Check a pending or unknown delivery with `publication` before taking further action.
 
+### Local Runner daemon
+
+To run managed social account sessions on your own machine's IP alongside a local publisher service, use the `runner` subcommand:
+
+```sh
+npx freepost runner status --url https://freepost.io --token <runner-token>
+npx freepost runner start --url https://freepost.io --token <runner-token> --publisher-url http://127.0.0.1:8090 --publisher-secret <secret>
+```
+
 ## MCP tools
 
-`freepost mcp` discovers the service's tool and resource schemas over Streamable HTTP. These are the tools implemented by the Freepost remote MCP API at this release:
+`freepost mcp` discovers the service's tool and resource schemas over Streamable HTTP. These are the 19 tools implemented by the Freepost remote MCP API at this release:
 
-| Tools | CLI |
+| Tools | CLI / REST |
 | --- | --- |
 | `accounts_list`, `usage_get`, `platforms_rules` | `accounts`, `usage`, `rules` |
+| `accounts_warmupGet`, `accounts_warmupUpdate` | MCP / REST (`GET` / `PUT /api/v1/accounts/{id}/warmup`) |
 | `media_upload` | `upload` accepts a local file or a public URL |
 | `posts_validate`, `posts_create`, `posts_update`, `posts_delete` | `validate`, `draft`, `update`, `delete` |
 | `posts_get`, `publications_get` | `post`, `publication` |
 | `posts_publish`, `posts_schedule`, `schedules_cancel` | `publish`, `schedule`, `cancel` |
+| `comments_list`, `comments_draftReply` | MCP / REST (`GET /api/v1/comments`, `POST /api/v1/comments/{id}/draft-reply`) |
+| `analytics_performance`, `analytics_reports` | MCP / REST (`GET /api/v1/analytics/performance`, `GET /api/v1/analytics/reports`) |
 
-The CLI's `posts` and `media` list commands use the corresponding REST endpoints. The upload tool takes a URL or base64 bytes, and the CLI can encode a local file for it. Analytics is outside the current remote MCP tool surface. Draft text comes from the user's agent.
+The CLI's `posts`, `media`, and `upload` commands use REST. Local uploads
+use multipart and allow videos up to 150 MiB, images up to 10 MiB and an
+optional video poster up to 2 MiB. The multipart request limit is 153 MiB.
+REST and MCP URL imports allow up to 10 MiB. The stdio and remote MCP upload
+tool accepts a base64 file up to 10 MiB decoded and an optional base64 video
+poster up to 2 MiB decoded. Comment reply drafts always land in
+`PENDING_APPROVAL` for human review in Freepost, and passive warm-up is
+strictly read-only (`PASSIVE_BROWSE`). Draft text comes from the user's agent.
 
 ## Build and test
 

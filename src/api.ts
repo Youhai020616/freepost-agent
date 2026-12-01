@@ -1,3 +1,5 @@
+import { openAsBlob } from "node:fs";
+import { basename } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   StreamableHTTPClientTransport,
@@ -43,6 +45,14 @@ function httpError(status?: number) {
   return new Error(status && status > 0
     ? `Freepost returned HTTP ${status}.`
     : "Freepost returned an unexpected MCP response.");
+}
+
+async function uploadFile(path: string, label: string, maxMiB: number) {
+  const file = await openAsBlob(path).catch(() => { throw new Error(`Could not open the ${label.toLowerCase()}.`); });
+  if (file.size > maxMiB * 1024 ** 2) {
+    throw new Error(`${label} is ${(file.size / 1024 ** 2).toFixed(2)} MiB (${file.size} bytes); the limit is ${maxMiB} MiB.`);
+  }
+  return file;
 }
 
 async function requireApiKey(explicitKey?: string) {
@@ -116,10 +126,102 @@ export class FreepostClient {
     return this.withMcp(client => client.request({ method: "tools/call", params }, CallToolResultSchema, { timeout, signal }));
   }
 
-  async list(resource: "posts" | "media", query: URLSearchParams) {
+  async upload(source: string, poster?: string) {
     const key = await requireApiKey(this.explicitKey);
-    const url = endpoint(apiUrl(), `/api/v1/${resource}`);
-    url.search = query.toString();
+    if (/^https?:\/\//i.test(source)) {
+      if (poster) throw new Error("A poster requires a local media file.");
+      return this.uploadMedia(key, JSON.stringify({ url: source }));
+    }
+    const form = new FormData();
+    // The server sniffs the file and enforces the image-specific limit.
+    form.set("file", await uploadFile(source, "Media file", 150), basename(source));
+    if (poster) form.set("poster", await uploadFile(poster, "Video poster", 2), basename(poster));
+    return this.uploadMedia(key, form);
+  }
+
+  async uploadCover(path: string): Promise<string> {
+    const key = await requireApiKey(this.explicitKey);
+    const image = await uploadFile(path, "Video cover image", 10);
+    const header = Buffer.from(await image.slice(0, 12).arrayBuffer());
+    const isImage = header.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      || header.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
+      || ["GIF87a", "GIF89a"].includes(header.toString("ascii", 0, 6))
+      || (header.toString("ascii", 0, 4) === "RIFF" && header.toString("ascii", 8, 12) === "WEBP");
+    if (!isImage) throw new Error("--cover needs a local JPEG, PNG, GIF or WebP image.");
+    const form = new FormData();
+    form.set("file", image, basename(path));
+    const payload = await this.uploadMedia(key, form);
+    const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
+    if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "string" || !/^c[a-z0-9]{24}$/.test(data.id)
+      || !("mime" in data) || typeof data.mime !== "string" || !data.mime.startsWith("image/")) {
+      throw new Error("Freepost did not return a cover image ID from the upload.");
+    }
+    return data.id;
+  }
+
+  private async uploadMedia(key: string, body: FormData | string) {
+    const headers = new Headers({ Authorization: `Bearer ${key}`, Accept: "application/json" });
+    if (typeof body === "string") headers.set("Content-Type", "application/json");
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint(apiUrl(), "/api/v1/media"), {
+        method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(10 * timeout),
+      });
+    } catch {
+      throw new Error("Could not upload to the Freepost REST API. Check FREEPOST_API_URL and your network.");
+    }
+    const payload = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      const message = payload?.error?.message;
+      if (typeof message === "string") throw new Error(redactSecret(message, key));
+      throw httpError(response.status);
+    }
+    if (!payload) throw new Error("Freepost returned an invalid JSON response.");
+    return payload as unknown;
+  }
+
+  async getMediaMime(id: string): Promise<string> {
+    const key = await requireApiKey(this.explicitKey);
+    const url = endpoint(apiUrl(), `/api/v1/media/${encodeURIComponent(id)}/file`);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        // Get the stored type even when the video is outside the recent media list.
+        headers: { Authorization: `Bearer ${key}`, Range: "bytes=0-0" },
+        redirect: "error",
+        signal: AbortSignal.timeout(timeout),
+      });
+    } catch {
+      throw new Error("Could not check the attached media in the Freepost REST API.");
+    }
+    await response.body?.cancel();
+    if (response.status === 404) throw new Error("The attached video was not found in this workspace.");
+    if (!response.ok) throw httpError(response.status);
+    return response.headers.get("content-type") ?? "";
+  }
+
+  async list(resource: "posts" | "media", query: URLSearchParams) {
+    return this.readRest(`/api/v1/${resource}`, query);
+  }
+
+  async getCredentialDetails() {
+    const result = await this.readRest("/api/v1/me", undefined, true);
+    if (result === undefined) return { plan: null, scopes: null };
+
+    const data = result && typeof result === "object" && "data" in result ? result.data : null;
+    if (!data || typeof data !== "object" || !("plan" in data) || typeof data.plan !== "string"
+      || !("scopes" in data) || !Array.isArray(data.scopes)
+      || !data.scopes.every((scope): scope is string => typeof scope === "string")) {
+      throw new Error("Freepost returned invalid credential details.");
+    }
+    return { plan: data.plan, scopes: data.scopes };
+  }
+
+  private async readRest(path: string, query?: URLSearchParams, allowMissing = false) {
+    const key = await requireApiKey(this.explicitKey);
+    const url = endpoint(apiUrl(), path);
+    if (query) url.search = query.toString();
 
     let response: Response;
     try {
@@ -133,6 +235,7 @@ export class FreepostClient {
     }
     if (!response.ok) {
       await response.body?.cancel();
+      if (allowMissing && response.status === 404) return undefined;
       throw httpError(response.status);
     }
     try {
@@ -151,12 +254,15 @@ export async function checkConnection(key?: string) {
       apiKeyValid: true,
       cliVersion: version,
       serverVersion: remoteVersion ?? null,
-      // The current service authenticates initialize but doesn't disclose
-      // grants or the workspace plan in its public response.
-      scopes: null,
-      plan: null,
     };
   } finally {
     await api.close();
   }
+}
+
+export async function getDiagnostics(key?: string) {
+  const credential = await requireApiKey(key);
+  const connection = await checkConnection(credential);
+  const details = await new FreepostClient(credential).getCredentialDetails();
+  return { ...connection, ...details };
 }

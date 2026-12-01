@@ -19,12 +19,13 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media requirement | required | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Media kinds | image, video | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Media maximum | 9 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
-| Topics | Use #topic in the description. Maximum unknown. | researched, 2026-11-11, kuaishou.com help and cp.kuaishou.com (platform skill research) |
+| Topics | Use #topic in the description. Kuaishou refuses a fifth topic when the post is submitted. Maximum 4. | measured, 2026-11-27, cp.kuaishou.com video submit: result 1000 "话题标签数量超过上限：4" for five topics |
 | Cover | The platform supports a custom video cover. | researched, 2026-11-11, kuaishou.com help |
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
+| Custom video cover | Freepost leaves cover selection to Kuaishou. Custom covers are disabled until the creator-page upload is verified. | configured, 2026-11-22, tasks/cross-platform-video-cover-plan.md (#118) |
 | Video limits | The web uploader accepts videos up to 15 minutes and 4 GB. | researched, 2026-11-11, kuaishou.com help |
 | Structured tags | The publisher consumes at most three separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/kuaishou.py |
 <!-- END GENERATED -->

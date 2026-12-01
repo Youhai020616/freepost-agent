@@ -13,26 +13,32 @@ Measured rules come from a live composer. Researched rules come from published s
 | --- | --- | --- |
 | Title field | Use the separate title field. When it is empty, the first line of the body supplies the title. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
 | Title minimum | Unknown | — |
-| Title maximum | 100 | researched, 2026-11-11, business.pinterest.com (title up to 100 characters) |
-| Body maximum | 800 | researched, 2026-11-11, help.pinterest.com (description length) |
+| Title maximum | 100 | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| Body maximum | 800 | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 | Body counting | Unicode code points, including hashtags. When the first line supplies the title, it also counts toward the body limit. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
-| Media requirement | required | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
-| Media kinds | image, video | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
-| Media maximum | 1 | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
+| Media requirement | required | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| Media kinds | image, video | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| Media maximum | 1 | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 | Topics | Unknown | — |
 | Cover | Unknown | — |
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Destination link | An optional targetSettings.link must use HTTP or HTTPS. | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
-| Image dimensions | Pinterest recommends a portrait image at 2:3, such as 1,000 by 1,500 pixels. | researched, 2026-11-11, business.pinterest.com (platform skill research) |
+| Board placement | Specify targetSettings.boardName (or targetSettings.boardId from live boards) to file the Pin under a topical Board; set targetSettings.createBoardIfMissing='true' to create a missing board during publish. | configured, 2026-11-20, services/publisher/flows/pinterest.py |
+| Destination link | An optional targetSettings.link must use HTTP or HTTPS (avoid URL shorteners; UTM parameters are supported). | configured, 2026-11-20, services/publisher/flows/pinterest.py |
+| Alt text | Optional targetSettings.altText (up to 500 characters) improves Pinterest visual search indexing and accessibility. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| Tagged topics | Optional targetSettings.taggedTopics (comma-separated, up to 10 topics) maps to Pinterest's interest topic selector. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| AI disclosures & options | Optional targetSettings flags: aiModified ('true'), syntheticPerformer ('true', requires aiModified), allowComments ('false' to disable), and showSimilarProducts ('false' to disable). | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+| Image dimensions | Pinterest rejects very small images (such as 64×64) in the web Pin builder and recommends a 2:3 portrait image such as 1,000 by 1,500 pixels. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.
 
 ## 写作约定
 
-- 标题说清图里是什么、对谁有用，带上别人会搜的词
-- 描述补充关键词和细节，不要指望它被直接看到
-- 图片本身要能独立传达内容
+- **画板即分类权重**：画板名和 Pin 标题、描述、Alt Text 应围绕同一核心搜索意图自然呼应
+- **标题前 40 字符最关键**：首页信息流常折叠较长标题且不展示描述，把核心关键词和痛点收益放在标题前半段
+- **2:3 竖图优先（1000×1500）**：图文海报尽量在图内带有清晰大字标题与价值要点，切勿上传过小图片（如 64×64 会被 Pinterest 直接拒收）
+- **目标链接直达落地页**：使用干净规范的 `https://` 落地页链接（可附 `utm_source=pinterest&utm_medium=social`），不要使用 `bit.ly` 等短链以免影响点击信任度
+- **自然语义写作**：在描述和 Alt Text 中自然融入用户会搜的长尾词，不要堆砌大量 `#hashtag`

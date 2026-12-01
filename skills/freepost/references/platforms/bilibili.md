@@ -26,6 +26,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Video category (分区) (`category`) | The native form requires a video category. The measured publishing flow selects a category if the caller omits it. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
+| Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops landscape and square images to 4:3 and 16:9 for the main cover. Bilibili uses a frame from the video for a portrait image, an omitted ID or a custom cover failure. A successful publication can carry a COVER_NOT_APPLIED warning when a custom cover fails. | configured, 2026-11-22, services/publisher/flows/bilibili.py |
 | Ordinary tags | The measured publishing flow requires one to ten ordinary tags. | configured, 2026-11-20, services/publisher/flows/bilibili.py at ad7b1d9 |
 | Video duration and size limits | Unknown | — |
 <!-- END GENERATED -->

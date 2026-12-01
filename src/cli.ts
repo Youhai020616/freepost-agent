@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 
 import { version } from "../package.json";
-import { checkConnection, FreepostClient, redactSecret } from "./api.js";
+import { checkConnection, FreepostClient, getDiagnostics, redactSecret } from "./api.js";
 import { readApiKey } from "./credentials.js";
 import { callTool, runMcp } from "./mcp.js";
+import { resolveRunnerConfig } from "./runner/config.js";
+import { checkRunnerStatus, runLocalRunnerDaemon } from "./runner/daemon.js";
 import { runLogin, runSetup } from "./setup.js";
+import { VIDEO_COVER_PLATFORMS } from "./video-cover-platforms.generated.js";
 
 const setupOptions = {
   key: { type: "string" },
@@ -20,12 +23,28 @@ const publishOptions = {
   confirmed: { type: "boolean" },
   "idempotency-key": { type: "string" },
 } as const;
+const draftOptions = {
+  cover: { type: "string" },
+  "cover-media-id": { type: "string" },
+} as const;
+const runnerOptions = {
+  token: { type: "string" },
+  url: { type: "string" },
+  "publisher-url": { type: "string" },
+  "publisher-secret": { type: "string" },
+  "data-dir": { type: "string" },
+  "media-dir": { type: "string" },
+  headed: { type: "boolean" },
+  headless: { type: "boolean" },
+  "poll-ms": { type: "string" },
+} as const;
 
 const usage = {
   setup: "setup [--dry-run] [--yes] [--key KEY] [--only claude,codex,cursor]",
   login: "login [--yes] [--key KEY]",
   doctor: "doctor",
   mcp: "mcp",
+  runner: "runner <start|status> [--token TOKEN] [--url APP_URL] [--publisher-url URL] [--publisher-secret SECRET] [--headed | --headless] [--poll-ms N]",
   accounts: "accounts",
   usage: "usage",
   rules: "rules [platform] [--account ID]",
@@ -35,7 +54,7 @@ const usage = {
   media: "media [--limit N]",
   upload: "upload FILE_OR_PUBLIC_URL [--poster FILE]",
   validate: "validate JSON|@FILE|-",
-  draft: "draft JSON|@FILE|-",
+  draft: "draft JSON|@FILE|- [--cover FILE | --cover-media-id ID]",
   update: "update ID JSON|@FILE|-",
   delete: "delete ID",
   publish: "publish ID --idempotency-key KEY --confirmed",
@@ -92,23 +111,46 @@ async function jsonInput(input: string): Promise<Record<string, unknown>> {
   return parsed as Record<string, unknown>;
 }
 
-async function encodeFile(path: string, maxMiB: number) {
-  const limit = maxMiB * 1024 * 1024;
-  let fileSize: number;
-  try {
-    const info = await stat(path);
-    if (!info.isFile()) throw new Error();
-    fileSize = info.size;
-  } catch {
-    throw new Error("Could not open the media file.");
+async function uploadDraftCover(api: FreepostClient, draft: Record<string, unknown>, path: string) {
+  const { mediaIds, targetAccounts, idempotencyKey } = draft;
+  if (typeof idempotencyKey !== "string" || !idempotencyKey.trim() || idempotencyKey.trim().length > 255) {
+    throw new Error("A draft with --cover requires a valid idempotencyKey in the draft JSON.");
   }
-  if (fileSize > limit) throw new Error(`File exceeds the ${maxMiB} MiB upload limit.`);
-  const data = await readFile(path).catch(() => { throw new Error("Could not read the media file."); });
-  if (data.length > limit) throw new Error(`File exceeds the ${maxMiB} MiB upload limit.`);
-  return data.toString("base64");
+  const videoRequired = "--cover requires exactly one video attachment in mediaIds.";
+  if (!Array.isArray(mediaIds) || mediaIds.length !== 1 || typeof mediaIds[0] !== "string" || !/^[A-Za-z0-9_-]+$/.test(mediaIds[0])) {
+    throw new Error(videoRequired);
+  }
+  if (targetAccounts !== undefined && (!Array.isArray(targetAccounts) || targetAccounts.length > 1
+    || (targetAccounts.length === 1 && (typeof targetAccounts[0] !== "string" || !targetAccounts[0])))) {
+    throw new Error("Provide at most one connected account ID in targetAccounts.");
+  }
+  let platform = draft.platform;
+  const accountId = targetAccounts?.[0];
+  if (accountId !== undefined) {
+    const result = await api.callTool({ name: "platforms_rules", arguments: { accountId } });
+    if (result.isError) {
+      const message = result.content.map(content => content.type === "text" ? content.text : "").join("\n");
+      throw new Error(`Could not check whether the connected account supports custom video covers. ${message}`);
+    }
+    const rules = result.structuredContent?.data;
+    const accountPlatform = Array.isArray(rules) && rules.length === 1 ? rules[0]?.platform : undefined;
+    if (platform !== undefined && accountPlatform !== platform) {
+      throw new Error("The selected account does not match the draft's platform.");
+    }
+    platform = accountPlatform;
+  }
+  if (!VIDEO_COVER_PLATFORMS.some(candidate => candidate === platform)) {
+    throw new Error(`--cover requires a target that supports custom video covers (${VIDEO_COVER_PLATFORMS.join(", ")}).`);
+  }
+  if (!(await api.getMediaMime(mediaIds[0])).startsWith("video/")) throw new Error(videoRequired);
+
+  const coverId = await api.uploadCover(path);
+  // Each upload makes a new media ID. Keep the create request replayable.
+  console.error(`Uploaded cover ${coverId}. For a retry, use --cover-media-id ${coverId} with the same draft and idempotency key.`);
+  return coverId;
 }
 
-async function toolInput(command: Command, args: string[]): Promise<{ name: string; arguments: Record<string, unknown> }> {
+async function toolInput(api: FreepostClient, command: Command, args: string[]): Promise<{ name: string; arguments: Record<string, unknown> }> {
   switch (command) {
     case "accounts":
     case "usage":
@@ -126,20 +168,30 @@ async function toolInput(command: Command, args: string[]): Promise<{ name: stri
       const { positionals: [id] } = parse(command, args, {}, 1);
       return { name: tools[command], arguments: { id } };
     }
-    case "upload": {
-      const { values, positionals: [source] } = parse(command, args, { poster: { type: "string" } } as const, 1);
-      if (/^https?:\/\//i.test(source)) {
-        if (values.poster) throw new Error("A poster requires a local media file.");
-        return { name: "media_upload", arguments: { url: source } };
-      }
-      const fileBase64 = await encodeFile(source, 10);
-      const posterBase64 = values.poster ? await encodeFile(values.poster, 2) : undefined;
-      return { name: "media_upload", arguments: { fileBase64, posterBase64 } };
-    }
-    case "validate":
-    case "draft": {
+    case "validate": {
       const { positionals: [input] } = parse(command, args, {}, 1);
-      return { name: command === "validate" ? "posts_validate" : "posts_create", arguments: await jsonInput(input) };
+      return { name: "posts_validate", arguments: await jsonInput(input) };
+    }
+    case "draft": {
+      const { values, positionals: [input] } = parse(command, args, draftOptions, 1);
+      const draft = await jsonInput(input);
+      const coverPath = values.cover;
+      const coverMediaId = values["cover-media-id"];
+      if (coverPath !== undefined || coverMediaId !== undefined) {
+        const { targetSettings } = draft;
+        if (targetSettings !== undefined && (!targetSettings || typeof targetSettings !== "object" || Array.isArray(targetSettings))) {
+          throw new Error("targetSettings must be a JSON object.");
+        }
+        if (coverPath === "" || coverMediaId === "") throw new Error(help(command));
+        if ((coverPath !== undefined && coverMediaId !== undefined) || (targetSettings && "coverMediaId" in targetSettings)) {
+          throw new Error("Supply the cover once, using --cover, --cover-media-id or targetSettings.coverMediaId.");
+        }
+        draft.targetSettings = {
+          ...targetSettings,
+          coverMediaId: coverPath !== undefined ? await uploadDraftCover(api, draft, coverPath) : coverMediaId,
+        };
+      }
+      return { name: "posts_create", arguments: draft };
     }
     case "update": {
       const { positionals: [id, input] } = parse(command, args, {}, 2);
@@ -197,18 +249,44 @@ async function main([command, ...args]: string[]) {
   if (name === "doctor") {
     parse(name, args, {});
     const key = await readApiKey();
-    return writeJson(await checkConnection(key), key);
+    return writeJson(await getDiagnostics(key), key);
   }
   if (name === "mcp") {
     parse(name, args, {});
     return runMcp();
+  }
+  if (name === "runner") {
+    const { values, positionals: [subcommand] } = parse(name, args, runnerOptions, 1, 1);
+    if (subcommand !== "start" && subcommand !== "status") {
+      throw new Error(help(name));
+    }
+    if (subcommand === "status") {
+      const config = await resolveRunnerConfig(values, process.env, { requirePublisherSecret: false });
+      const status = await checkRunnerStatus({ config });
+      writeJson(status, config.token);
+      if (!status.cloud.reachable) process.exitCode = 1;
+      return;
+    }
+    const config = await resolveRunnerConfig(values, process.env, { requirePublisherSecret: true });
+    let pollMs: number | undefined;
+    if (values["poll-ms"] !== undefined) {
+      if (!/^\d+$/.test(values["poll-ms"]) || Number(values["poll-ms"]) < 200 || Number(values["poll-ms"]) > 60_000) {
+        throw new Error("--poll-ms must be an integer from 200 to 60000.");
+      }
+      pollMs = Number(values["poll-ms"]);
+    }
+    return runLocalRunnerDaemon({ config, pollMs });
   }
 
   const key = await readApiKey();
   const api = new FreepostClient(key);
   try {
     if (name === "posts" || name === "media") return writeJson(await api.list(name, listQuery(name, args)), key);
-    const result = await callTool(api, await toolInput(name, args));
+    if (name === "upload") {
+      const { values, positionals: [source] } = parse(name, args, { poster: { type: "string" } } as const, 1);
+      return writeJson(await api.upload(source, values.poster), key);
+    }
+    const result = await callTool(api, await toolInput(api, name, args));
     if (result.isError) {
       console.error(redactSecret(result.content.map(content => content.type === "text" ? content.text : "").join("\n"), key));
       process.exitCode = 1;
@@ -222,13 +300,26 @@ async function main([command, ...args]: string[]) {
   }
 }
 
+function extractFlagValue(argv: string[], flag: string): string | undefined {
+  const inline = argv.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1);
+  if (inline !== undefined) return inline;
+  const idx = argv.indexOf(flag);
+  return idx >= 0 ? argv[idx + 1] : undefined;
+}
+
 try {
   await main(process.argv.slice(2));
 } catch (error) {
-  const keyArg = process.argv.find(arg => arg.startsWith("--key="))?.slice("--key=".length);
-  const keyPosition = process.argv.indexOf("--key");
-  const explicitKey = keyArg ?? (keyPosition >= 0 ? process.argv[keyPosition + 1] : undefined);
-  const message = error instanceof Error ? error.message : "Freepost command failed.";
-  console.error(redactSecret(redactSecret(message, explicitKey), process.env.FREEPOST_API_KEY));
+  const secrets = [
+    extractFlagValue(process.argv, "--key"),
+    extractFlagValue(process.argv, "--token"),
+    extractFlagValue(process.argv, "--publisher-secret"),
+    process.env.FREEPOST_API_KEY,
+    process.env.FREEPOST_RUNNER_TOKEN,
+    process.env.PUBLISHER_SERVICE_SECRET,
+  ];
+  let message = error instanceof Error ? error.message : "Freepost command failed.";
+  for (const secret of secrets) message = redactSecret(message, secret);
+  console.error(message);
   process.exitCode = 1;
 }

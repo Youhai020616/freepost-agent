@@ -25,6 +25,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Image formats | The publisher accepts GIF, JPEG or PNG images for articles. | configured, 2026-11-20, services/publisher/flows/xueqiu.py |
 | Creation declaration | The publisher selects 本文包含AI生成内容 for AI-generated media and 不添加创作声明 otherwise. | configured, 2026-11-20, services/publisher/flows/xueqiu.py |
+| Topic marks | The editor turns the text between two # marks into a topic link (#话题#); single-# hashtags pair up across words into wrong topics. Freepost cannot yet verify linked topics, so a Xueqiu post with two or more # marks is refused before it is queued. | measured, 2026-11-27, mp.xueqiu.com editor: "#AIAgent #浏览器自动化 #AI工具" became links "#AIAgent #" and "#AI工具 #" |
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

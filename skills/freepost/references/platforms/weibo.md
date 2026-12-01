@@ -21,7 +21,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 1 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Use #topic# in the post body. Both hash signs are required for a Weibo topic. Maximum unknown. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
 | Cover | Weibo cuts frames from the uploaded video and selects the first as the cover. No separate cover upload was needed in the measured composer. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
-| Content type (类型) (`weiboType`) | The video composer requires a content type. The measured publishing flow defaults to 原创 and accepts 二创. The platform's 转载 choice requires a source. Current Freepost agent access cannot set the content type. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
+| Content type (类型) (`weiboType`) | The video composer requires a content type (原创 or 二创), chosen by the author in Compose; Freepost never picks it. The platform's 转载 choice requires a source and is not offered. Agent access does not expose this setting. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Content declaration (内容声明) | The declaration is optional in the video composer. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |

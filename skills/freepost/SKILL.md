@@ -1,6 +1,6 @@
 ---
 name: freepost
-description: Draft, validate, schedule, and publish social content through Freepost using accounts already connected to the user's workspace. Use for Freepost account discovery, platform-specific writing, media uploads, and checking publication outcomes.
+description: Draft, validate, schedule, and publish social content, triage comments and draft replies, inspect content performance analytics, and configure read-only passive warm-up through Freepost using accounts already connected to the user's workspace. Use for Freepost account discovery, platform-specific writing, media uploads, checking publication outcomes, comment inbox triage, analytics reports, and warm-up management.
 metadata:
   version: "1.0.0"
   api-version: "1.0.0"
@@ -15,8 +15,8 @@ Use Freepost for content on social accounts hosted in the user's Freepost worksp
 ## Connect once
 
 1. Have the user connect their social accounts in **Freepost → Accounts** using the hosted sign-in flow. Any later reconnect also happens in Freepost.
-2. Check for Freepost's MCP tools first. If using the CLI, run `npx freepost doctor` and check available commands with `npx freepost --help`. If setup is missing, ask the user to run `npx freepost setup` in their terminal. The user can also connect directly to `https://freepost.io/api/mcp` over Streamable HTTP with OAuth. On the consent screen, they choose the workspace, accounts, and scopes. The [REST API v1 contract](https://freepost.io/api/v1/openapi.json) documents the HTTP routes.
-3. Use `accounts:read` for accounts and rules, `posts:write` for validation and drafts, `media:write` for uploads, and `posts:read` for delivery lookups. Publishing now requires `publish:write`. Scheduling requires `schedules:write`. Keep API keys in Freepost's local credentials or the environment. Ask the user to enter keys in their terminal and keep keys out of chat, logs, and shared files.
+2. Check for Freepost's MCP tools first. If using the CLI, run `npx freepost doctor` to check the connection, key scopes, and workspace plan. Run `npx freepost --help` for available commands. If setup is missing, ask the user to run `npx freepost setup` in their terminal. The user can also connect directly to `https://freepost.io/api/mcp` over Streamable HTTP with OAuth. On the consent screen, they choose the workspace, accounts, and scopes. The [REST API v1 contract](https://freepost.io/api/v1/openapi.json) documents the registry-backed HTTP routes.
+3. Use `accounts:read` for accounts, rules, and warm-up inspection, `accounts:write` for configuring passive warm-up, `posts:read` for posts, delivery lookups, and collected comments, `posts:write` for validation, drafts, and comment reply drafts, `media:write` for uploads (plus `media:read` for CLI `--cover`), `analytics:read` for performance dashboards and weekly reports, `publish:write` for publishing now, and `schedules:write` for scheduling. Keep API keys in Freepost's local credentials or the environment. Ask the user to enter keys in their terminal and keep keys out of chat, logs, and shared files.
 
 See the examples for [Claude Code](examples/claude-code.md), [Codex](examples/codex.md), or an [MCP-only client](examples/mcp-only.md).
 
@@ -25,7 +25,10 @@ See the examples for [Claude Code](examples/claude-code.md), [Codex](examples/co
 1. Call `accounts.list` (`accounts_list` in MCP, `GET /api/v1/accounts` in REST). Choose one allowed account using its Freepost `id`, platform, and status. Check `canPublishNow`, `postsLeftToday`, `nextAllowedPublishAt`, and the workspace's `postCreationsLeftToday`. An account that needs sign-in requires the user to reconnect in Freepost.
 2. Call `platforms.rules` (`platforms_rules`, `GET /api/v1/platforms/rules`) with `accountId` or `platform`. Clients that support MCP resources can use `resources/list` and read `freepost://platforms/<id>` for the platform rule. Use the live rules for title, body counting, topics, media, cover, and any required choices. Unknown fields are gaps in the available evidence. Open the platform's reference linked below for writing guidance and a versioned copy of the constraints.
 3. Write for that target. Keep the exact body, including hashtags, within the live limit and the API v1 draft ceiling of 10,000 UTF-16 code units. Follow the title-field rule. Use the user's own facts, language, and media. When a required choice is missing, get it from the user or use the product flow that supports it.
-4. When attaching media, call `media.upload` (`media_upload`, `POST /api/v1/media`) once per file. MCP takes `url` or raw `fileBase64` and, for a file upload, optional `posterBase64`. For a local path, use `npx freepost upload <file>` when shell access is available. REST takes `{ "url": "…" }` for a public URL or multipart `file` and optional `poster`. Each file is limited to 10 MiB and the optional poster to 2 MiB. Keep the returned `data.id` values in display order for `mediaIds`.
+4. When attaching media, call `media.upload` (`media_upload`, `POST /api/v1/media`) once per file. MCP takes `url` or raw `fileBase64` and, for a file upload, optional `posterBase64`. For a local path, use `npx freepost upload <file>` when shell access is available. REST takes `{ "url": "…" }` for a public URL or multipart `file` and optional `poster`. REST multipart and local CLI uploads allow 150 MiB per video or 10 MiB per image. URL imports and MCP base64 files are limited to 10 MiB. The optional video poster is limited to 2 MiB. Keep the returned `data.id` values in display order for `mediaIds`.
+
+   For a custom cover on Douyin, Xiaohongshu, Bilibili, or WeChat Channels (`tencent`), upload the cover as a separate image and pass its `data.id` as `targetSettings.coverMediaId` to `posts_validate` and `posts_create`. Keep exactly one video ID in `mediaIds`. Read the target's cover rules to choose the image orientation. In the CLI, use `freepost draft @draft.json --cover ./cover.png` to upload the image during draft creation. Use `--cover-media-id ID` with the ID printed by `--cover` to retry the same draft with the same idempotency key. A video poster is a media-library thumbnail.
+
 5. Call `posts.validate` (`posts_validate`, `POST /api/v1/posts/validate`) with `targetAccounts: [accountId]`, `content`, optional `title`, and any `mediaIds` or supported `targetSettings`. Fix each `problems` entry and validate again until the list is empty. Validation writes no draft.
 6. Call `posts.create` (`posts_create`, `POST /api/v1/posts`) with the same draft and a fresh per-operation idempotency key. Store `data.id` and the key. Resolve any returned `problems` before publishing.
 7. For a publish or schedule request, show the final text, media, destination account, and intended time. Ask the user to confirm that operation before calling a tool. Reconfirm if any of those details change.
@@ -43,6 +46,18 @@ MCP takes `idempotencyKey` in the tool arguments. REST takes an `Idempotency-Key
 | `unknown` | Stop. Check the destination account and reconcile the delivery in Freepost. Never resend an unknown publication. |
 
 Use `posts.get` (`posts_get`, `GET /api/v1/posts/{id}`) for a saved draft and its target's `latestPublicationId`. In MCP, read `structuredContent` when available and check `isError`. A successful transport reply can contain a `failed` or `unknown` publication outcome.
+
+## Comments inbox
+
+1. Call `comments.list` (`comments_list`, `GET /api/v1/comments`) with optional `view` (`needs_reply`, `suggested`, `escalated`, `replied`, `ignored`, `all`), `platform`, `socialAccountId`, `cursor`, and `limit` (`1`–`50`). Requires `posts:read`. Credentials restricted to specific accounts must pass an allowed `socialAccountId`.
+2. To prepare a reply, call `comments.draftReply` (`comments_draftReply`, `POST /api/v1/comments/{id}/draft-reply`) with the Freepost comment `id` and proposed `content` (1–1,000 characters). Requires `posts:write`.
+3. `comments.draftReply` only saves a `PENDING_APPROVAL` draft for a human operator to review and approve in Freepost. It never sends a reply to the social platform automatically.
+
+## Analytics and passive warm-up
+
+1. Call `analytics.performance` (`analytics_performance`, `GET /api/v1/analytics/performance`) for post views, engagement, follower changes, and top posts, or `analytics.reports` (`analytics_reports`, `GET /api/v1/analytics/reports`) for the latest completed weekly report. Both require `analytics:read`, and account-restricted credentials must pass an allowed `accountId`. Check the returned `state` field before interpreting empty metrics (analytics collection may be disabled or still warming up on a deployment).
+2. Call `accounts.warmupGet` (`accounts_warmupGet`, `GET /api/v1/accounts/{id}/warmup`, requires `accounts:read`) to inspect an account's passive browsing warm-up configuration, `supportedEnvironment`, `executionAvailable`, `riskPaused`, presets, and recent runs.
+3. Call `accounts.warmupUpdate` (`accounts_warmupUpdate`, `PUT /api/v1/accounts/{id}/warmup`, requires `accounts:write`) only after confirming the settings with the user. Warm-up is strictly read-only passive browsing (`mode: "PASSIVE_BROWSE"`) and never likes, follows, or comments.
 
 ## Pacing and errors
 
@@ -68,7 +83,7 @@ This summary is a snapshot of Freepost's draft-fit checks. Open the selected pla
 | [快手](references/platforms/kuaishou.md) | Required (30 max) | 500 code points | required, up to 9 (image, video) |
 | [LinkedIn](references/platforms/linkedin.md) | Body only | 3000 code points | Text only in Freepost |
 | [Pinterest](references/platforms/pinterest.md) | Separate or first line (100 max) | 800 code points | required, up to 1 (image, video) |
-| [Reddit](references/platforms/reddit.md) | Separate or first line (300 max) | 40000 code points | required, up to 1 (image, video) |
+| [Reddit](references/platforms/reddit.md) | Separate or first line (300 max) | 40000 code points | optional, up to 20 (image, video) |
 | [视频号](references/platforms/tencent.md) | Required (16 max) | 1000 code points | required, up to 1 (video) |
 | [Threads](references/platforms/threads.md) | Body only | 500 code points | optional, up to 1 (image) |
 | [TikTok](references/platforms/tiktok.md) | Body only | 2200 code points | required, up to 1 (video) |

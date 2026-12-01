@@ -16,23 +16,30 @@ Measured rules come from a live composer. Researched rules come from published s
 | Title maximum | 300 | researched, 2026-11-11, reddit.com (title 300 characters) |
 | Body maximum | 40000 | researched, 2026-11-11, reddit.com (text post length) |
 | Body counting | Unicode code points, including hashtags. When the first line supplies the title, it also counts toward the body limit. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
-| Media requirement | required | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
-| Media kinds | image, video | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
-| Media maximum | 1 | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
+| Media requirement | optional | configured, 2026-11-30, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
+| Media kinds | image, video | configured, 2026-11-30, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
+| Media maximum | 20 | researched, 2026-11-30, reddit.com (gallery up to 20 images, 1 video) |
 | Topics | Unknown | — |
 | Cover | Unknown | — |
-| Community (subreddit) (`community`) | Supply targetSettings.community, for example r/pics. The normalized name must contain 2–21 letters, digits or underscores. Follow the selected community's rules. | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
+| Community (subreddit) or profile (`community`) | Supply targetSettings.community (for example r/SaaS, 2–21 letters, digits, or underscores) or set targetSettings.targetType to profile to post to u/<username>. Follow the selected community's rules. | configured, 2026-11-30, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Cloud-phone media | The cloud-phone publisher requires exactly one image or video. | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
-| Community requirements | Each community can impose its own rules, including additional title requirements. | researched, 2026-11-11, reddit.com (community rules) |
+| Post types | Browser publishing supports text (Markdown), image/gallery (1–20 images), video (1 video), and link (http/https targetSettings.linkUrl) via targetSettings.postType. | configured, 2026-11-20, services/publisher/flows/reddit.py |
+| Post flair | Many subreddits require a Post Flair before submission. Supply targetSettings.flairText or targetSettings.flairId (inspect live subreddit rules and flairs first). | researched, 2026-11-11, reddit.com (subreddit post requirements) |
+| First comment | Optional targetSettings.firstComment (up to 10,000 characters) and targetSettings.firstCommentDelaySeconds (0–300, default 45) post a top-level follow-up comment after publish succeeds. | configured, 2026-11-20, apps/web/src/lib/reddit/followup.ts |
+| Post flags | Optional targetSettings flags: nsfw, spoiler, oc, brandAffiliate ('true'), and sendReplies ('false' to mute reply notifications). | configured, 2026-11-20, services/publisher/flows/reddit.py |
+| Cloud-phone media | The cloud-phone publisher requires exactly one image or video and a subreddit community. | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
+| Community requirements | Each community can impose its own rules, including allowed post types, required flair, minimum account karma/age, and title formatting. | researched, 2026-11-11, reddit.com (community rules) |
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.
 
 ## 写作约定
 
-- 标题是一个具体的问题或陈述，不要用营销口吻
-- 正文像社区成员在说话；自我推广在多数社区会被删
-- 不用话题标签，Reddit 不靠标签分发
+- 动笔前先用 `inspect_reddit_subreddit` 查目标板块真实版规和 Flair，不要盲猜
+- 投多个 Subreddit 时，**每个社区必须改写标题和切入角度并拉开错峰间隔**，严禁跨板块直接复制粘贴
+- 标题是一个具体的问题、实测结论或经验陈述，不要用广告/营销口吻
+- 主帖保持社区成员口吻和纯干货；需要贴产品链接或详细背景时，放到 **First comment**
+- 不用 `#hashtag` 话题标签，Reddit 靠社区板块与 Post Flair 分类，不靠标签分发
+- 帖子发出后的前 2 小时及时、有价值地回复每条评论，这是 Reddit 算法冷启动最核心杠杆

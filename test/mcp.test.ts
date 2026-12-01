@@ -4,12 +4,16 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkConnection, FreepostClient } from "../src/api.js";
+import { checkConnection, FreepostClient, getDiagnostics } from "../src/api.js";
 import { createMcpServer } from "../src/mcp.js";
 
 const key = "fp_test_placeholder";
 const readOnlyKey = "fp_readonly_placeholder";
-const accounts: Tool = { name: "accounts_list", inputSchema: { type: "object", additionalProperties: false } };
+const accounts: Tool = {
+  name: "accounts_list",
+  inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
 const publish: Tool = {
   name: "posts_publish",
   inputSchema: {
@@ -19,7 +23,63 @@ const publish: Tool = {
     additionalProperties: false,
   },
   outputSchema: { type: "object", properties: { outcome: { type: "string" } }, required: ["outcome"] },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 };
+const targetSettingsSchema = {
+  type: "object",
+  properties: {
+    coverMediaId: { type: "string", pattern: "^c[a-z0-9]{24}$" },
+  },
+  additionalProperties: false,
+};
+const validate: Tool = {
+  name: "posts_validate",
+  description: "Validate a draft against platform rules.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      platform: { type: "string" },
+      content: { type: "string" },
+      mediaIds: { type: "array", items: { type: "string" } },
+      targetSettings: targetSettingsSchema,
+    },
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+const create: Tool = {
+  name: "posts_create",
+  description: "Create a draft post.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      platform: { type: "string" },
+      content: { type: "string" },
+      mediaIds: { type: "array", items: { type: "string" } },
+      targetSettings: targetSettingsSchema,
+      idempotencyKey: { type: "string" },
+    },
+    required: ["idempotencyKey"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+const schedule: Tool = {
+  name: "posts_schedule",
+  description: "Schedule a draft post.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      scheduledAt: { type: "string" },
+      idempotencyKey: { type: "string" },
+    },
+    required: ["id", "scheduledAt", "idempotencyKey"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+};
+const remoteTools = [accounts, publish, validate, create, schedule];
 
 type Rpc = {
   id?: number;
@@ -31,6 +91,7 @@ let base: string;
 let calls: Rpc[];
 let paths: string[];
 let failList: boolean;
+let supportsCredentialDetails: boolean;
 let remote: ReturnType<typeof createServer>;
 let client: Client | undefined;
 let server: ReturnType<typeof createMcpServer> | undefined;
@@ -53,6 +114,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.url?.startsWith("/api/v1/posts?") && req.method === "GET") {
     send(res, { data: [{ id: "recent" }] });
     return;
+  }
+  if (req.url?.endsWith("/api/v1/me") && req.method === "GET") {
+    if (!supportsCredentialDetails) return send(res, {}, 404);
+    return send(res, { data: {
+      scopes: auth === `Bearer ${key}` ? ["posts:write", "publish:write"] : ["posts:read"],
+      plan: "team",
+    } });
   }
   if (!req.url?.endsWith("/api/mcp") || req.method !== "POST") {
     res.writeHead(405).end();
@@ -79,9 +147,25 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return respond({ protocolVersion: rpc.params?.protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "fixture", version: "9.8.7" } });
     case "tools/list":
       if (failList) return send(res, { error: auth }, 429);
-      return respond({ tools: [accounts, publish] });
+      return respond({ tools: remoteTools });
     case "tools/call":
       if (rpc.params?.name === accounts.name) return respond(result({ accounts: [{ id: "account-1" }] }));
+      if (rpc.params?.name === validate.name) return respond(result({ problems: [] }));
+      if (rpc.params?.name === create.name) {
+        const args = rpc.params.arguments;
+        const now = new Date(0).toISOString();
+        return respond(result({
+          data: {
+            id: "draft-1", workspaceId: "workspace-1", content: args?.content, title: null,
+            platform: args?.platform, targetAccounts: [], status: "DRAFT", compositionId: null,
+            createdAt: now, updatedAt: now, scheduledAt: null, publishedAt: null, variants: null,
+            targets: [], media: [],
+            targetSummary: { total: 0, pending: 0, scheduled: 0, publishing: 0, published: 0, failed: 0, byPlatform: [] },
+          },
+          replayed: false,
+          problems: [],
+        }));
+      }
       return respond(auth === `Bearer ${key}` && !Object.hasOwn(rpc.params?.arguments ?? {}, "confirmed")
         ? result({ outcome: "pending" })
         : { isError: true, content: [{ type: "text", text: "Missing required scope: publish:write" }] });
@@ -98,6 +182,7 @@ beforeEach(async () => {
   calls = [];
   paths = [];
   failList = false;
+  supportsCredentialDetails = true;
   remote = createServer((req, res) => { void handle(req, res).catch(() => res.destroy()); });
   await new Promise<void>(resolve => remote.listen(0, "127.0.0.1", resolve));
   const address = remote.address();
@@ -133,7 +218,7 @@ describe("stdio MCP proxy", () => {
     expect(calls).toEqual([]);
     const { tools } = await mcp.listTools();
     expect(calls.map(call => call.method)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
-    expect(tools.map(tool => tool.name)).toEqual([accounts.name, publish.name]);
+    expect(tools.map(tool => tool.name)).toEqual(remoteTools.map(tool => tool.name));
     expect(tools[0]).toMatchObject(accounts);
     expect(tools[1].inputSchema).toMatchObject({
       required: ["id", "idempotencyKey", "confirmed"],
@@ -145,6 +230,22 @@ describe("stdio MCP proxy", () => {
     const uri = "freepost://platforms/twitter";
     await expect(mcp.listResources()).resolves.toMatchObject({ resources: [{ uri }] });
     await expect(mcp.readResource({ uri })).resolves.toMatchObject({ contents: [{ uri, text: "Live rules" }] });
+  });
+
+  it("preserves remote annotations, including on both tools with local confirmation", async () => {
+    const mcp = await connect();
+    const { tools } = await mcp.listTools();
+    expect(tools.map(tool => tool.annotations)).toEqual(remoteTools.map(tool => tool.annotations));
+    expect(tools.find(tool => tool.name === validate.name)).toEqual(validate);
+    for (const remoteTool of [publish, schedule]) {
+      expect(tools.find(tool => tool.name === remoteTool.name)?.inputSchema).toMatchObject({
+        required: [...remoteTool.inputSchema.required ?? [], "confirmed"],
+        properties: { ...remoteTool.inputSchema.properties, confirmed: { const: true } },
+      });
+    }
+    await expect(mcp.callTool({ name: validate.name, arguments: { platform: "twitter", content: "Test draft" } }))
+      .resolves.toMatchObject({ structuredContent: { problems: [] } });
+    expect(calls.at(-1)?.params?.name).toBe(validate.name);
   });
 
   it("requires explicit confirmation before forwarding publish, and preserves idempotency", async () => {
@@ -160,6 +261,25 @@ describe("stdio MCP proxy", () => {
     await expect(mcp.callTool({ name: publish.name, arguments: { ...args, confirmed: true } }))
       .resolves.toMatchObject({ structuredContent: { outcome: "pending" } });
     expect(calls.at(-1)?.params?.arguments).toEqual(args);
+  });
+
+  it("discovers and forwards custom video cover IDs for validation and draft creation", async () => {
+    const mcp = await connect();
+    const { tools } = await mcp.listTools();
+    const args = {
+      platform: "xiaohongshu", content: "Draft with a cover", mediaIds: [`c${"v".repeat(24)}`],
+      targetSettings: { coverMediaId: `c${"c".repeat(24)}` },
+    };
+    for (const tool of [validate, create]) {
+      expect(tools.find(candidate => candidate.name === tool.name)?.inputSchema.properties).toMatchObject({
+        targetSettings: { properties: { coverMediaId: { type: "string", pattern: "^c[a-z0-9]{24}$" } } },
+      });
+      const input = tool === create ? { ...args, idempotencyKey: "draft-intent" } : args;
+      await expect(mcp.callTool({ name: tool.name, arguments: input })).resolves.toMatchObject({
+        structuredContent: { problems: [] },
+      });
+      expect(calls.at(-1)?.params).toEqual({ name: tool.name, arguments: input });
+    }
   });
 
   it("preserves a server-side publish scope denial after confirmation", async () => {
@@ -180,8 +300,20 @@ describe("stdio MCP proxy", () => {
   it("honors an override without letting its path change the credential's destination", async () => {
     vi.stubEnv("FREEPOST_API_URL", undefined);
     vi.stubEnv("FREEPOST_BASE_URL", `${base}//127.0.0.2/fixture`);
-    await expect(checkConnection()).resolves.toMatchObject({ apiKeyValid: true, serverVersion: "9.8.7", scopes: null });
+    await expect(getDiagnostics()).resolves.toMatchObject({ apiKeyValid: true, serverVersion: "9.8.7", plan: "team" });
     expect(paths).toContain("//127.0.0.2/fixture/api/mcp");
+    expect(paths).toContain("//127.0.0.2/fixture/api/v1/me");
+  });
+
+  it("reports the versions, scopes and plan for the same authenticated credential", async () => {
+    await expect(getDiagnostics(readOnlyKey)).resolves.toEqual({
+      apiKeyValid: true, cliVersion: "0.2.0", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
+    });
+  });
+
+  it("keeps doctor compatible with a server that predates the credential endpoint", async () => {
+    supportsCredentialDetails = false;
+    await expect(getDiagnostics()).resolves.toMatchObject({ apiKeyValid: true, plan: null, scopes: null });
   });
 
   it("uses the real REST resource path for CLI list operations", async () => {

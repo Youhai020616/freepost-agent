@@ -25,6 +25,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
+| Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops portrait images to 3:4, landscape images to 4:3 and square images to both. Douyin chooses covers for unfilled slots. A successful publication can carry a COVER_NOT_APPLIED warning. | configured, 2026-11-22, services/publisher/flows/douyin.py |
 | Long image posts | Third-party reporting describes a separate long image format with up to 8,000 characters and 30 images. Freepost does not use that format. | researched, 2026-11-11, hailuoshe.com (December 2025 reporting recorded in the platform skill) |
 | Video duration and size limits | Unknown | — |
 <!-- END GENERATED -->

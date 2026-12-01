@@ -22,6 +22,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Topics | Unknown | — |
 | Cover | Unknown | — |
 | Video domain (领域) (`category`) | A video requires a domain. Agent access does not expose this setting. | configured, 2026-11-20, services/publisher/flows/zhihu.py |
+| Video originality (原创视频) (`originality`) | A video requires choosing whether it is original (original or reprint). Agent access does not expose this setting. | measured, 2026-11-27, www.zhihu.com/zvideo/upload-video: 原创视频 switch |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
