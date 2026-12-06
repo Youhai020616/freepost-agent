@@ -1,6 +1,6 @@
 {
   "name": "freepost",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Official Freepost CLI, MCP server (24 tools, 22 platform resources, 5 prompts), and Agent Skill for 22 Chinese & global social media platforms",
   "license": "MIT",
   "keywords": [

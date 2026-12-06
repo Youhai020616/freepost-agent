@@ -383,7 +383,7 @@ describe("stdio MCP proxy", () => {
 
   it("reports the versions, scopes and plan for the same authenticated credential", async () => {
     await expect(getDiagnostics(readOnlyKey)).resolves.toEqual({
-      apiKeyValid: true, cliVersion: "0.3.0", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
+      apiKeyValid: true, cliVersion: "0.3.1", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
     });
   });
 
@@ -405,11 +405,15 @@ describe("stdio MCP proxy", () => {
       vi.stubEnv("FREEPOST_API_KEY", undefined);
       vi.stubEnv("HOME", emptyHome);
       const mcp = await connect();
-      expect(mcp.getServerVersion()).toEqual({ name: "freepost", version: "0.3.0" });
+      expect(mcp.getServerVersion()).toEqual({ name: "freepost", version: "0.3.1" });
       expect(mcp.getServerCapabilities()).toMatchObject({ tools: {}, resources: {}, prompts: {} });
 
       const { tools } = await mcp.listTools();
       expect(tools).toHaveLength(24);
+      for (const tool of tools) {
+        expect(tool.title).toBeTruthy();
+        expect(tool.annotations?.title).toBe(tool.title);
+      }
       for (const name of ["posts_publish", "posts_schedule", "accounts_warmupUpdate", "accounts_warmupRunNow"]) {
         expect(tools.find(tool => tool.name === name)?.inputSchema).toMatchObject({
           required: expect.arrayContaining(["confirmed"]),
