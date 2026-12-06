@@ -1,10 +1,18 @@
 # Freepost for agents
 
 [![MCP Badge](https://lobehub.com/badge/mcp/youhai020616-freepost-agent)](https://lobehub.com/mcp/youhai020616-freepost-agent)
+[![Freepost MCP server](https://glama.ai/mcp/servers/Youhai020616/freepost-agent/badges/score.svg)](https://glama.ai/mcp/servers/Youhai020616/freepost-agent)
 
 Official site: [https://freepost.io/](https://freepost.io/) · [MCP Guide](https://freepost.io/mcp) · [Developer Docs](https://freepost.io/developers) · [Free 22-Platform Rule Checker](https://freepost.io/tools/platform-checker) · Remote MCP endpoint: `https://freepost.io/api/mcp`
 
 Use Freepost from Claude Code, Codex, Cursor, or your terminal. The package talks to your Freepost workspace and can work with social accounts you already connected in **Freepost → Accounts**.
+
+## Glama MCP Server Listing
+
+Browse the [Freepost MCP server on Glama](https://glama.ai/mcp/servers/Youhai020616/freepost-agent) to:
+
+- inspect all 24 tools, 22 platform rule resources, 5 prompts, and quality score
+- test the server online before installing using [Glama MCP Inspector](https://glama.ai/mcp/inspector)
 
 ## Install
 
