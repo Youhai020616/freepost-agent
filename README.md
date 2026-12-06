@@ -1,5 +1,9 @@
 # Freepost for agents
 
+[![MCP Badge](https://lobehub.com/badge/mcp/youhai020616-freepost-agent)](https://lobehub.com/mcp/youhai020616-freepost-agent)
+
+Official site: [https://freepost.io/](https://freepost.io/) · [MCP Guide](https://freepost.io/mcp) · [Developer Docs](https://freepost.io/developers) · [Free 22-Platform Rule Checker](https://freepost.io/tools/platform-checker) · Remote MCP endpoint: `https://freepost.io/api/mcp`
+
 Use Freepost from Claude Code, Codex, Cursor, or your terminal. The package talks to your Freepost workspace and can work with social accounts you already connected in **Freepost → Accounts**.
 
 ## Install
@@ -73,7 +77,7 @@ Once the standalone source repository is public, install the [Freepost skill](sk
 npx skills add Youhai020616/freepost-agent
 ```
 
-The skill works with the local stdio server or a direct connection to [Freepost remote MCP](https://freepost.io/api/mcp) using Streamable HTTP and OAuth. See the bundled [Claude Code](skills/freepost/examples/claude-code.md), [Codex](skills/freepost/examples/codex.md), and [MCP-only](skills/freepost/examples/mcp-only.md) examples.
+The skill works with the local stdio server or a direct connection to [Freepost remote MCP](https://freepost.io/mcp) (`https://freepost.io/api/mcp`) using Streamable HTTP and OAuth. See the bundled [Claude Code](skills/freepost/examples/claude-code.md), [Codex](skills/freepost/examples/codex.md), and [MCP-only](skills/freepost/examples/mcp-only.md) examples.
 
 ## Use the CLI
 
@@ -88,7 +92,7 @@ npx freepost draft @draft-with-idempotency-key.json
 npx freepost post <post-id>
 ```
 
-`draft`, `validate`, and `update` accept an inline JSON object, `@FILE`, or `-` for stdin. See the [Freepost API contract](https://freepost.io/api/v1/openapi.json) for input fields. For example, a draft's JSON can include `content`, `targetAccounts` (Freepost account IDs), optional `title` and `mediaIds`, and an `idempotencyKey` you retain for retries.
+`draft`, `validate`, and `update` accept an inline JSON object, `@FILE`, or `-` for stdin. See the [Freepost API docs](https://freepost.io/developers/api) (OpenAPI contract: `https://freepost.io/api/v1/openapi.json`) for input fields. For example, a draft's JSON can include `content`, `targetAccounts` (Freepost account IDs), optional `title` and `mediaIds`, and an `idempotencyKey` you retain for retries.
 
 For a single-video draft on Douyin, Xiaohongshu, Bilibili, or WeChat Channels (`tencent`), keep only the video ID in `mediaIds`. Set `targetSettings.coverMediaId` in the JSON, or pass `--cover-media-id ID` to `draft` with the ID of an image already in the workspace. The same JSON field is available to `posts_validate` and `posts_create` in both MCP modes.
 
@@ -117,20 +121,32 @@ npx freepost runner status --url https://freepost.io --token <runner-token>
 npx freepost runner start --url https://freepost.io --token <runner-token> --publisher-url http://127.0.0.1:8090 --publisher-secret <secret>
 ```
 
-## MCP tools
+## MCP tools, resources, and prompts
 
-`freepost mcp` discovers the service's tool and resource schemas over Streamable HTTP. These are the 19 tools implemented by the Freepost remote MCP API at this release:
+When `FREEPOST_API_KEY` (or a stored key from `freepost login`) is present, `freepost mcp` discovers the live service's tool, resource, and prompt schemas over Streamable HTTP. Without a key configured, `freepost mcp` still serves the bundled catalog for inspection (`tools/list`, `resources/list`, `resources/read`, `prompts/list`, and `prompts/get`) while requiring a workspace API key for any `tools/call`. These are the 24 tools implemented by the Freepost MCP API at this release:
 
 | Tools | CLI / REST |
 | --- | --- |
 | `accounts_list`, `usage_get`, `platforms_rules` | `accounts`, `usage`, `rules` |
-| `accounts_warmupGet`, `accounts_warmupUpdate` | MCP / REST (`GET` / `PUT /api/v1/accounts/{id}/warmup`) |
+| `accounts_warmupGet`, `accounts_warmupUpdate`, `accounts_warmupRunNow` | `warmup`, `warmup-update`, `warmup-run` (`GET`/`PUT /api/v1/accounts/{id}/warmup`, `POST /api/v1/accounts/{id}/warmup/run-now`) |
 | `media_upload` | `upload` accepts a local file or a public URL |
 | `posts_validate`, `posts_create`, `posts_update`, `posts_delete` | `validate`, `draft`, `update`, `delete` |
 | `posts_get`, `publications_get` | `post`, `publication` |
 | `posts_publish`, `posts_schedule`, `schedules_cancel` | `publish`, `schedule`, `cancel` |
-| `comments_list`, `comments_draftReply` | MCP / REST (`GET /api/v1/comments`, `POST /api/v1/comments/{id}/draft-reply`) |
-| `analytics_performance`, `analytics_reports` | MCP / REST (`GET /api/v1/analytics/performance`, `GET /api/v1/analytics/reports`) |
+| `comments_list`, `comments_refresh`, `comments_triage`, `comments_draftReply` | `comments`, `comments-refresh`, `comment-triage`, `reply-draft` (`GET /api/v1/comments`, `POST /api/v1/comments/refresh`, `PATCH /api/v1/comments/{id}/triage`, `POST /api/v1/comments/{id}/draft-reply`) |
+| `analytics_performance`, `analytics_postPerformance`, `analytics_refresh`, `analytics_reports` | `analytics`, `post-analytics`, `analytics-refresh`, `reports` (`GET /api/v1/analytics/performance`, `GET /api/v1/analytics/performance/{targetId}`, `POST /api/v1/analytics/performance/refresh`, `GET /api/v1/analytics/reports`) |
+
+### MCP resources
+
+22 platform content rule resources are exposed at `freepost://platforms/<platform>` (JSON format, including title/body limits, counting rules, media limits, topic caps, cover rules, and publishing pacing).
+
+### MCP prompts
+
+- `adapt_draft_for_platforms`: Turn one core message into platform-native drafts tailored to each target platform's rules and validate before saving.
+- `preflight_validate_post`: Inspect a target platform's hard constraints and run `posts_validate` before saving or scheduling.
+- `triage_comment_inbox`: Triage pending comments across connected accounts and save human-reviewable `PENDING_APPROVAL` reply drafts.
+- `weekly_performance_review`: Summarize cross-platform views, follower growth, top posts, and coverage gaps for the selected period.
+- `review_passive_warmup`: Inspect strictly read-only passive browsing (`PASSIVE_BROWSE`) account warm-up status and risk holds.
 
 The CLI's `posts`, `media`, and `upload` commands use REST. Local uploads
 use multipart and allow videos up to 150 MiB, images up to 10 MiB and an

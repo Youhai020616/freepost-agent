@@ -27,6 +27,39 @@ const draftOptions = {
   cover: { type: "string" },
   "cover-media-id": { type: "string" },
 } as const;
+const confirmedOption = {
+  confirmed: { type: "boolean" },
+} as const;
+const warmupRunOptions = {
+  ...confirmedOption,
+  timezone: { type: "string" },
+} as const;
+const commentsOptions = {
+  view: { type: "string" },
+  platform: { type: "string" },
+  account: { type: "string" },
+  cursor: { type: "string" },
+  limit: { type: "string" },
+} as const;
+const commentsRefreshOptions = {
+  account: { type: "string" },
+} as const;
+const analyticsPeriodOptions = {
+  period: { type: "string" },
+  start: { type: "string" },
+  end: { type: "string" },
+} as const;
+const analyticsFilterOptions = {
+  ...analyticsPeriodOptions,
+  platform: { type: "string" },
+  account: { type: "string" },
+  "content-type": { type: "string" },
+} as const;
+const analyticsOptions = {
+  ...analyticsFilterOptions,
+  view: { type: "string" },
+  page: { type: "string" },
+} as const;
 const runnerOptions = {
   token: { type: "string" },
   url: { type: "string" },
@@ -60,6 +93,17 @@ const usage = {
   publish: "publish ID --idempotency-key KEY --confirmed",
   schedule: "schedule ID ISO_TIME --idempotency-key KEY --confirmed",
   cancel: "cancel SCHEDULE_ID",
+  comments: "comments [--view VIEW] [--platform PLATFORM] [--account ID] [--cursor CURSOR] [--limit N]",
+  "comments-refresh": "comments-refresh [--account ID]",
+  "comment-triage": "comment-triage COMMENT_ID NEW|NEEDS_REPLY|IGNORED|ESCALATED",
+  "reply-draft": "reply-draft COMMENT_ID TEXT",
+  analytics: "analytics [--period 7d|30d|90d|custom] [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--platform PLATFORM] [--account ID] [--content-type TYPE] [--view VIEW] [--page N]",
+  "post-analytics": "post-analytics TARGET_ID [--period 7d|30d|90d|custom] [--start YYYY-MM-DD] [--end YYYY-MM-DD]",
+  "analytics-refresh": "analytics-refresh ACCOUNT_ID",
+  reports: "reports [--period 7d|30d|90d|custom] [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--platform PLATFORM] [--account ID] [--content-type TYPE]",
+  warmup: "warmup ACCOUNT_ID",
+  "warmup-update": "warmup-update ACCOUNT_ID JSON|@FILE|- --confirmed",
+  "warmup-run": "warmup-run ACCOUNT_ID [--timezone TZ] --confirmed",
 };
 type Command = keyof typeof usage;
 
@@ -150,6 +194,18 @@ async function uploadDraftCover(api: FreepostClient, draft: Record<string, unkno
   return coverId;
 }
 
+function definedArgs(entries: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+}
+
+function parseIntegerFlag(raw: string | undefined, flag: string, min: number, max: number): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max) {
+    throw new Error(`${flag} must be an integer from ${min} to ${max}.`);
+  }
+  return Number(raw);
+}
+
 async function toolInput(api: FreepostClient, command: Command, args: string[]): Promise<{ name: string; arguments: Record<string, unknown> }> {
   switch (command) {
     case "accounts":
@@ -204,6 +260,102 @@ async function toolInput(api: FreepostClient, command: Command, args: string[]):
       return {
         name: command === "publish" ? "posts_publish" : "posts_schedule",
         arguments: { id, scheduledAt, confirmed: values.confirmed, idempotencyKey: values["idempotency-key"] },
+      };
+    }
+    case "comments": {
+      const { values } = parse(command, args, commentsOptions);
+      const limit = parseIntegerFlag(values.limit, "--limit", 1, 50);
+      return {
+        name: "comments_list",
+        arguments: definedArgs({
+          view: values.view,
+          platform: values.platform,
+          socialAccountId: values.account,
+          cursor: values.cursor,
+          limit,
+        }),
+      };
+    }
+    case "comments-refresh": {
+      const { values } = parse(command, args, commentsRefreshOptions);
+      return {
+        name: "comments_refresh",
+        arguments: definedArgs({ socialAccountId: values.account }),
+      };
+    }
+    case "comment-triage": {
+      const { positionals: [id, triage] } = parse(command, args, {}, 2);
+      return { name: "comments_triage", arguments: { id, triage } };
+    }
+    case "reply-draft": {
+      const { positionals: [id, content] } = parse(command, args, {}, 2);
+      return { name: "comments_draftReply", arguments: { id, content } };
+    }
+    case "analytics": {
+      const { values } = parse(command, args, analyticsOptions);
+      const page = parseIntegerFlag(values.page, "--page", 1, 100000);
+      return {
+        name: "analytics_performance",
+        arguments: definedArgs({
+          period: values.period,
+          start: values.start,
+          end: values.end,
+          platform: values.platform,
+          accountId: values.account,
+          contentType: values["content-type"],
+          view: values.view,
+          page,
+        }),
+      };
+    }
+    case "post-analytics": {
+      const { values, positionals: [targetId] } = parse(command, args, analyticsPeriodOptions, 1);
+      return {
+        name: "analytics_postPerformance",
+        arguments: definedArgs({
+          targetId,
+          period: values.period,
+          start: values.start,
+          end: values.end,
+        }),
+      };
+    }
+    case "analytics-refresh": {
+      const { positionals: [accountId] } = parse(command, args, {}, 1);
+      return { name: "analytics_refresh", arguments: { accountId } };
+    }
+    case "reports": {
+      const { values } = parse(command, args, analyticsFilterOptions);
+      return {
+        name: "analytics_reports",
+        arguments: definedArgs({
+          period: values.period,
+          start: values.start,
+          end: values.end,
+          platform: values.platform,
+          accountId: values.account,
+          contentType: values["content-type"],
+        }),
+      };
+    }
+    case "warmup": {
+      const { positionals: [id] } = parse(command, args, {}, 1);
+      return { name: "accounts_warmupGet", arguments: { id } };
+    }
+    case "warmup-update": {
+      const { values, positionals: [id, input] } = parse(command, args, confirmedOption, 2);
+      if (!values.confirmed) throw new Error(help(command));
+      return {
+        name: "accounts_warmupUpdate",
+        arguments: { ...await jsonInput(input), id, confirmed: values.confirmed },
+      };
+    }
+    case "warmup-run": {
+      const { values, positionals: [id] } = parse(command, args, warmupRunOptions, 1);
+      if (!values.confirmed) throw new Error(help(command));
+      return {
+        name: "accounts_warmupRunNow",
+        arguments: definedArgs({ id, timezone: values.timezone, confirmed: values.confirmed }),
       };
     }
     default:

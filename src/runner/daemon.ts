@@ -1,9 +1,10 @@
-import { arch, hostname, platform } from "node:os";
+import { arch, homedir, hostname, platform } from "node:os";
 
 import { version } from "../../package.json";
 import { redactSecret } from "../api.js";
 import { LocalRunnerClient, RunnerAuthError } from "./client.js";
 import { saveRunnerConfig, type RunnerConfig } from "./config.js";
+import { hasFfprobe, type LocalWorkspacePolicy } from "./local-fs.js";
 import { checkPublisherHealth, executeRunnerTask, publisherModeWarning } from "./publisher-bridge.js";
 
 export interface RunnerDaemonOptions {
@@ -134,6 +135,15 @@ export async function runLocalRunnerDaemon(options: RunnerDaemonOptions): Promis
     fetchImpl: options.fetchImpl,
   });
 
+  const localWorkspaceEnabled = process.env.FREEPOST_LOCAL_WORKSPACE_DISABLED !== "1";
+  const ffprobeAvailable = await hasFfprobe();
+  const localPolicy: LocalWorkspacePolicy = {
+    enabled: localWorkspaceEnabled,
+    rootMode: "HOME",
+    homeDir: homedir(),
+    runnerDataDirs: [config.dataDir, config.mediaDir],
+  };
+
   const sendHeartbeat = async () => {
     const hb = await client.heartbeat(
       {
@@ -141,6 +151,12 @@ export async function runLocalRunnerDaemon(options: RunnerDaemonOptions): Promis
         arch: arch(),
         hostname: hostname().slice(0, 120),
         runnerVersion: version,
+        capabilities: {
+          localWorkspaceEnabled,
+          rootMode: "HOME",
+          hasFfprobe: ffprobeAvailable,
+          watchEnabled: false,
+        },
       },
       controller.signal,
     );
@@ -189,6 +205,7 @@ export async function runLocalRunnerDaemon(options: RunnerDaemonOptions): Promis
             publisherSecret: config.publisherSecret,
             mediaDir: config.mediaDir,
             headed: config.headed,
+            localPolicy,
             fetchImpl: options.fetchImpl,
             loginPollMs: options.loginPollMs,
             leaseRenewMs: options.leaseRenewMs,

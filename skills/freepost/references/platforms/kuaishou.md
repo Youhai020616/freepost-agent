@@ -25,7 +25,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Custom video cover | Freepost leaves cover selection to Kuaishou. Custom covers are disabled until the creator-page upload is verified. | configured, 2026-11-22, tasks/cross-platform-video-cover-plan.md (#118) |
+| Custom video cover | Freepost leaves cover selection to Kuaishou. Custom covers are disabled until the creator-page upload is verified. | configured, 2026-11-22, tasks/cross-platform-video-cover-plan.md (#118) at 89a8e82 |
 | Video limits | The web uploader accepts videos up to 15 minutes and 4 GB. | researched, 2026-11-11, kuaishou.com help |
 | Structured tags | The publisher consumes at most three separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/kuaishou.py |
 <!-- END GENERATED -->

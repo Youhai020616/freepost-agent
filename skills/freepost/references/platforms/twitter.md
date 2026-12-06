@@ -11,21 +11,21 @@ Measured rules come from a live composer. Researched rules come from published s
 
 | Rule | Value | Basis, date, source |
 | --- | --- | --- |
-| Title field | No separate title. Write all text in the body. | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
+| Title field | No separate title. Write all text in the body. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
 | Title minimum | Not applicable | — |
 | Title maximum | Not applicable | — |
-| Body maximum | 280 | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
-| Body counting | NFC-normalized X weighted count. A Latin letter counts 1, a CJK character or an emoji counts 2, and an HTTP(S) URL counts 23. Hashtags count toward the limit. | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
-| Media requirement | optional | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
+| Body maximum | 280 | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
+| Body counting | NFC-normalized X weighted count. A Latin letter counts 1, a CJK character or an emoji counts 2, and an HTTP(S) URL counts 23. Hashtags count toward the limit. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
+| Media requirement | optional | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
 | Media kinds | image, video | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
-| Media maximum | 4 | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
-| Topics | Use #topic in the post body. The # and the topic text count toward the weighted limit. Maximum unknown. | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
+| Media maximum | 4 | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
+| Topics | Use #topic in the post body. The # and the topic text count toward the weighted limit. Maximum unknown. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
 | Cover | Unknown | — |
 | Additional required fields | Unknown | — |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Attachments and length | Attachments consume none of the weighted body allowance. | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
-| Language | There is no language requirement. | measured, 2026-11-08, docs/social/x/x-platform-rules.md |
+| Attachments and length | Attachments consume none of the weighted body allowance. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
+| Language | There is no language requirement. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
 | Bare domains | Freepost counts a bare domain as text. The 23-unit rule is confirmed for URLs with a scheme. The platform's counting of bare domains is unverified. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
 | Premium long post limit | Unknown | — |
 <!-- END GENERATED -->

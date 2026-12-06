@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -79,7 +82,35 @@ const schedule: Tool = {
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 };
-const remoteTools = [accounts, publish, validate, create, schedule];
+const warmupUpdate: Tool = {
+  name: "accounts_warmupUpdate",
+  description: "Configure passive warm-up.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      enabled: { type: "boolean" },
+    },
+    required: ["id", "enabled"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+const warmupRunNow: Tool = {
+  name: "accounts_warmupRunNow",
+  description: "Queue passive warm-up now.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      timezone: { type: "string" },
+    },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+const remoteTools = [accounts, publish, validate, create, schedule, warmupUpdate, warmupRunNow];
 
 type Rpc = {
   id?: number;
@@ -92,6 +123,7 @@ let calls: Rpc[];
 let paths: string[];
 let failList: boolean;
 let supportsCredentialDetails: boolean;
+let supportsRemotePrompts: boolean;
 let remote: ReturnType<typeof createServer>;
 let client: Client | undefined;
 let server: ReturnType<typeof createMcpServer> | undefined;
@@ -144,7 +176,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const respond = (value: unknown) => send(res, { jsonrpc: "2.0", id: rpc.id, result: value });
   switch (rpc.method) {
     case "initialize":
-      return respond({ protocolVersion: rpc.params?.protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "fixture", version: "9.8.7" } });
+      return respond({
+        protocolVersion: rpc.params?.protocolVersion,
+        capabilities: supportsRemotePrompts ? { tools: {}, resources: {}, prompts: {} } : { tools: {}, resources: {} },
+        serverInfo: { name: "fixture", version: "9.8.7" },
+      });
     case "tools/list":
       if (failList) return send(res, { error: auth }, 429);
       return respond({ tools: remoteTools });
@@ -173,6 +209,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return respond({ resources: [{ uri: "freepost://platforms/twitter", name: "twitter" }] });
     case "resources/read":
       return respond({ contents: [{ uri: rpc.params?.uri, text: "Live rules" }] });
+    case "prompts/list":
+      if (!supportsRemotePrompts) {
+        return send(res, { jsonrpc: "2.0", id: rpc.id, error: { code: -32601, message: "Unknown method" } });
+      }
+      return respond({ prompts: [{ name: "remote_prompt", description: "Live prompt from server" }] });
+    case "prompts/get":
+      if (!supportsRemotePrompts) {
+        return send(res, { jsonrpc: "2.0", id: rpc.id, error: { code: -32601, message: "Unknown method" } });
+      }
+      return respond({
+        description: "Live prompt from server",
+        messages: [{ role: "user", content: { type: "text", text: `Live prompt ${rpc.params?.name ?? ""}` } }],
+      });
     default:
       return send(res, { jsonrpc: "2.0", id: rpc.id, error: { code: -32601, message: "Unknown method" } });
   }
@@ -183,6 +232,7 @@ beforeEach(async () => {
   paths = [];
   failList = false;
   supportsCredentialDetails = true;
+  supportsRemotePrompts = false;
   remote = createServer((req, res) => { void handle(req, res).catch(() => res.destroy()); });
   await new Promise<void>(resolve => remote.listen(0, "127.0.0.1", resolve));
   const address = remote.address();
@@ -237,7 +287,7 @@ describe("stdio MCP proxy", () => {
     const { tools } = await mcp.listTools();
     expect(tools.map(tool => tool.annotations)).toEqual(remoteTools.map(tool => tool.annotations));
     expect(tools.find(tool => tool.name === validate.name)).toEqual(validate);
-    for (const remoteTool of [publish, schedule]) {
+    for (const remoteTool of [publish, schedule, warmupUpdate, warmupRunNow]) {
       expect(tools.find(tool => tool.name === remoteTool.name)?.inputSchema).toMatchObject({
         required: [...remoteTool.inputSchema.required ?? [], "confirmed"],
         properties: { ...remoteTool.inputSchema.properties, confirmed: { const: true } },
@@ -261,6 +311,32 @@ describe("stdio MCP proxy", () => {
     await expect(mcp.callTool({ name: publish.name, arguments: { ...args, confirmed: true } }))
       .resolves.toMatchObject({ structuredContent: { outcome: "pending" } });
     expect(calls.at(-1)?.params?.arguments).toEqual(args);
+  });
+
+  it("requires explicit confirmation before forwarding warm-up mutations and strips confirmed", async () => {
+    const mcp = await connect();
+    await mcp.listTools();
+    const updateArgs = { id: "account-1", enabled: true };
+    const runArgs = { id: "account-1", timezone: "Asia/Shanghai" };
+    for (const [toolName, args] of [
+      [warmupUpdate.name, updateArgs],
+      [warmupRunNow.name, runArgs],
+    ] as const) {
+      await expect(mcp.callTool({ name: toolName, arguments: args }))
+        .resolves.toMatchObject({
+          isError: true,
+          content: [{ text: expect.stringContaining("confirmed: true") }],
+        });
+    }
+    expect(calls.some(call => call.method === "tools/call")).toBe(false);
+
+    await expect(mcp.callTool({ name: warmupUpdate.name, arguments: { ...updateArgs, confirmed: true } }))
+      .resolves.toMatchObject({ structuredContent: { outcome: "pending" } });
+    expect(calls.at(-1)?.params).toEqual({ name: warmupUpdate.name, arguments: updateArgs });
+
+    await expect(mcp.callTool({ name: warmupRunNow.name, arguments: { ...runArgs, confirmed: true } }))
+      .resolves.toMatchObject({ structuredContent: { outcome: "pending" } });
+    expect(calls.at(-1)?.params).toEqual({ name: warmupRunNow.name, arguments: runArgs });
   });
 
   it("discovers and forwards custom video cover IDs for validation and draft creation", async () => {
@@ -307,7 +383,7 @@ describe("stdio MCP proxy", () => {
 
   it("reports the versions, scopes and plan for the same authenticated credential", async () => {
     await expect(getDiagnostics(readOnlyKey)).resolves.toEqual({
-      apiKeyValid: true, cliVersion: "0.2.0", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
+      apiKeyValid: true, cliVersion: "0.3.0", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
     });
   });
 
@@ -321,5 +397,92 @@ describe("stdio MCP proxy", () => {
     await expect(api.list("posts", new URLSearchParams({ status: "draft", limit: "5" })))
       .resolves.toEqual({ data: [{ id: "recent" }] });
     expect(paths).toEqual(["/api/v1/posts?status=draft&limit=5"]);
+  });
+
+  it("serves bundled tools, resources, and prompts without an API key while keeping tool calls authenticated", async () => {
+    const emptyHome = mkdtempSync(join(tmpdir(), "freepost-mcp-no-key-"));
+    try {
+      vi.stubEnv("FREEPOST_API_KEY", undefined);
+      vi.stubEnv("HOME", emptyHome);
+      const mcp = await connect();
+      expect(mcp.getServerVersion()).toEqual({ name: "freepost", version: "0.3.0" });
+      expect(mcp.getServerCapabilities()).toMatchObject({ tools: {}, resources: {}, prompts: {} });
+
+      const { tools } = await mcp.listTools();
+      expect(tools).toHaveLength(24);
+      for (const name of ["posts_publish", "posts_schedule", "accounts_warmupUpdate", "accounts_warmupRunNow"]) {
+        expect(tools.find(tool => tool.name === name)?.inputSchema).toMatchObject({
+          required: expect.arrayContaining(["confirmed"]),
+          properties: { confirmed: { const: true } },
+        });
+      }
+
+      const { resources } = await mcp.listResources();
+      expect(resources).toHaveLength(22);
+      expect(resources.map(resource => resource.uri)).toContain("freepost://platforms/xiaohongshu");
+
+      const ruleResource = await mcp.readResource({ uri: "freepost://platforms/xiaohongshu" });
+      expect(ruleResource.contents).toHaveLength(1);
+      const text = "text" in ruleResource.contents[0] ? ruleResource.contents[0].text : "";
+      expect(JSON.parse(text)).toMatchObject({ platform: "xiaohongshu", bodyMax: expect.any(Number) });
+      await expect(mcp.readResource({ uri: "freepost://platforms/nonexistent" })).rejects.toMatchObject({ code: -32002 });
+      await expect(mcp.readResource({ uri: "freepost://accounts/account-1" })).rejects.toMatchObject({ code: -32602 });
+
+      const { prompts } = await mcp.listPrompts();
+      expect(prompts.map(prompt => prompt.name)).toEqual([
+        "adapt_draft_for_platforms",
+        "preflight_validate_post",
+        "triage_comment_inbox",
+        "weekly_performance_review",
+        "review_passive_warmup",
+      ]);
+
+      const rendered = await mcp.getPrompt({
+        name: "preflight_validate_post",
+        arguments: { platform: "xiaohongshu", content: "Save $100 with $& special tokens" },
+      });
+      expect(rendered.messages).toHaveLength(1);
+      expect(rendered.messages[0].content).toEqual({
+        type: "text",
+        text: expect.stringContaining("Save $100 with $& special tokens"),
+      });
+      await expect(mcp.getPrompt({ name: "preflight_validate_post", arguments: { platform: "xiaohongshu" } }))
+        .rejects.toMatchObject({ code: -32602 });
+      await expect(mcp.getPrompt({ name: "nonexistent_prompt" }))
+        .rejects.toMatchObject({ code: -32602 });
+
+      // Discovery stays offline and never leaks unauthenticated requests; tool calls still require a key.
+      expect(calls).toEqual([]);
+      await expect(mcp.callTool({ name: "accounts_list", arguments: {} }))
+        .rejects.toThrow(/No Freepost API key/);
+      await expect(mcp.callTool({ name: "posts_publish", arguments: { id: "post-1", idempotencyKey: "k1" } }))
+        .resolves.toMatchObject({ isError: true, content: [{ text: expect.stringContaining("confirmed: true") }] });
+      expect(calls).toEqual([]);
+    } finally {
+      rmSync(emptyHome, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to bundled prompts on older servers and proxies live prompts when advertised", async () => {
+    const legacy = await connect();
+    const fallbackPrompts = await legacy.listPrompts();
+    expect(fallbackPrompts.prompts).toHaveLength(5);
+    const fallbackRendered = await legacy.getPrompt({ name: "weekly_performance_review" });
+    expect(fallbackRendered.messages[0].content).toEqual({
+      type: "text",
+      text: expect.stringContaining("7d"),
+    });
+    await legacy.close();
+    client = undefined;
+
+    supportsRemotePrompts = true;
+    const modern = await connect();
+    await expect(modern.listPrompts()).resolves.toEqual({
+      prompts: [{ name: "remote_prompt", description: "Live prompt from server" }],
+    });
+    await expect(modern.getPrompt({ name: "remote_prompt" })).resolves.toMatchObject({
+      description: "Live prompt from server",
+      messages: [{ role: "user", content: { type: "text", text: "Live prompt remote_prompt" } }],
+    });
   });
 });

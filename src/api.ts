@@ -68,6 +68,11 @@ export class FreepostClient {
 
   constructor(private readonly explicitKey?: string) {}
 
+  async hasApiKey(): Promise<boolean> {
+    const key = this.explicitKey ?? await readApiKey();
+    return Boolean(key);
+  }
+
   private async mcp(): Promise<Client> {
     this.remote ??= this.connect().catch((error: unknown) => {
       this.remote = undefined;

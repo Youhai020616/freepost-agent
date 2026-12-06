@@ -62,13 +62,13 @@ function mockFetch({ mime = "video/mp4", platform = draft.platform } = {}) {
   return { fetch, tools };
 }
 
-async function runDraft(input: Record<string, unknown>, ...flags: string[]) {
+async function runCli(...argvArgs: string[]) {
   const argv = process.argv;
   const previousExitCode = process.exitCode;
   const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
   const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    process.argv = ["node", "freepost", "draft", JSON.stringify(input), ...flags];
+    process.argv = ["node", "freepost", ...argvArgs];
     process.exitCode = undefined;
     vi.resetModules();
     await import("../src/cli.js");
@@ -79,6 +79,10 @@ async function runDraft(input: Record<string, unknown>, ...flags: string[]) {
     stdout.mockRestore();
     stderr.mockRestore();
   }
+}
+
+async function runDraft(input: Record<string, unknown>, ...flags: string[]) {
+  return runCli("draft", JSON.stringify(input), ...flags);
 }
 
 it("uploads the cover for a selected account and reuses the same cover ID in a create retry", async () => {
@@ -130,5 +134,75 @@ it("checks that a single attachment is a video before uploading the cover", asyn
     exitCode: 1, stderr: expect.stringContaining("requires exactly one video attachment"),
   });
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(tools).toEqual([]);
+});
+
+it("forwards comments, analytics, and warm-up CLI subcommands to their MCP tools", async () => {
+  const { tools } = mockFetch();
+  const cases: Array<{ argv: string[]; expected: { name: string; arguments: Record<string, unknown> } }> = [
+    {
+      argv: ["comments", "--view", "escalated", "--platform", "xiaohongshu", "--account", "acc-1", "--cursor", "cur-1", "--limit", "15"],
+      expected: { name: "comments_list", arguments: { view: "escalated", platform: "xiaohongshu", socialAccountId: "acc-1", cursor: "cur-1", limit: 15 } },
+    },
+    {
+      argv: ["comments-refresh", "--account", "acc-1"],
+      expected: { name: "comments_refresh", arguments: { socialAccountId: "acc-1" } },
+    },
+    {
+      argv: ["comment-triage", "comment-1", "ESCALATED"],
+      expected: { name: "comments_triage", arguments: { id: "comment-1", triage: "ESCALATED" } },
+    },
+    {
+      argv: ["reply-draft", "comment-1", "@alice Thanks for asking!"],
+      expected: { name: "comments_draftReply", arguments: { id: "comment-1", content: "@alice Thanks for asking!" } },
+    },
+    {
+      argv: ["analytics", "--period", "30d", "--platform", "twitter", "--account", "acc-1", "--content-type", "video", "--view", "posts", "--page", "2"],
+      expected: { name: "analytics_performance", arguments: { period: "30d", platform: "twitter", accountId: "acc-1", contentType: "video", view: "posts", page: 2 } },
+    },
+    {
+      argv: ["post-analytics", "target-1", "--period", "7d"],
+      expected: { name: "analytics_postPerformance", arguments: { targetId: "target-1", period: "7d" } },
+    },
+    {
+      argv: ["analytics-refresh", "acc-1"],
+      expected: { name: "analytics_refresh", arguments: { accountId: "acc-1" } },
+    },
+    {
+      argv: ["reports", "--period", "custom", "--start", "2026-11-01", "--end", "2026-11-30", "--account", "acc-1"],
+      expected: { name: "analytics_reports", arguments: { period: "custom", start: "2026-11-01", end: "2026-11-30", accountId: "acc-1" } },
+    },
+    {
+      argv: ["warmup", "acc-1"],
+      expected: { name: "accounts_warmupGet", arguments: { id: "acc-1" } },
+    },
+    {
+      argv: ["warmup-update", "acc-1", JSON.stringify({ enabled: true, preset: "GENTLE_7D" }), "--confirmed"],
+      expected: { name: "accounts_warmupUpdate", arguments: { id: "acc-1", enabled: true, preset: "GENTLE_7D" } },
+    },
+    {
+      argv: ["warmup-run", "acc-1", "--timezone", "Asia/Shanghai", "--confirmed"],
+      expected: { name: "accounts_warmupRunNow", arguments: { id: "acc-1", timezone: "Asia/Shanghai" } },
+    },
+  ];
+
+  for (const { argv, expected } of cases) {
+    const result = await runCli(...argv);
+    expect(result.exitCode, `${argv.join(" ")}: ${result.stderr}`).toBeUndefined();
+    expect(tools.at(-1)).toEqual(expected);
+  }
+});
+
+it("refuses warmup-update and warmup-run without --confirmed before making network calls", async () => {
+  const { fetch, tools } = mockFetch();
+  expect(await runCli("warmup-update", "acc-1", JSON.stringify({ enabled: true }))).toMatchObject({
+    exitCode: 1,
+    stderr: expect.stringContaining("Usage: freepost warmup-update"),
+  });
+  expect(await runCli("warmup-run", "acc-1")).toMatchObject({
+    exitCode: 1,
+    stderr: expect.stringContaining("Usage: freepost warmup-run"),
+  });
+  expect(fetch).not.toHaveBeenCalled();
   expect(tools).toEqual([]);
 });

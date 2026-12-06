@@ -14,19 +14,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Title field | Required separate title | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
 | Title minimum | Unknown | — |
 | Title maximum | 20 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
-| Body maximum | 1000 | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md |
+| Body maximum | 1000 | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md at 23c835a |
 | Body counting | Unicode code points, including hashtags. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
-| Media requirement | required | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md |
+| Media requirement | required | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md at 23c835a |
 | Media kinds | image, video | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
-| Media maximum | 18 | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md |
-| Topics | Use #topic in the post body, separated by spaces. Freepost makes each one a Xiaohongshu topic, choosing the topic of that exact name or creating it, for up to 10 per note; later ones stay plain text. Maximum unknown. | measured, 2026-11-20, tasks/xiaohongshu-inline-topics-plan.md |
+| Media maximum | 18 | measured, 2026-08-12, tasks/xiaohongshu-composer-capture-2026-08-12.md at 23c835a |
+| Topics | Use #topic in the post body, separated by spaces. Freepost makes each one a Xiaohongshu topic, choosing the topic of that exact name or creating it, for up to 10 per note; later ones stay plain text. Maximum unknown. | measured, 2026-11-20, tasks/xiaohongshu-inline-topics-plan.md at 23c835a |
 | Cover | Unknown | — |
-| AI content declaration | The composer asks AI-synthesized notes to declare 笔记含AI合成内容. | measured, 2026-11-07, docs/freepost/ai-media-generation-plan.md (D-GEN-6) |
+| AI content declaration | The composer asks AI-synthesized notes to declare 笔记含AI合成内容. | measured, 2026-11-07, docs/freepost/ai-media-generation-plan.md (D-GEN-6) at 660a99f |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops images of any orientation to the single 3:4 slot. Xiaohongshu chooses the cover when the ID is omitted. A successful publication can carry a COVER_NOT_APPLIED warning. | configured, 2026-11-22, services/publisher/flows/xiaohongshu.py |
-| Freepost and the AI declaration | Freepost does not tick 笔记含AI合成内容. By the owner's decision of 2026-11-20, AI-generated media are published to Xiaohongshu without it. | configured, 2026-11-20, docs/freepost/ai-media-generation-plan.md (D-GEN-6) |
+| Freepost and the AI declaration | Freepost does not tick 笔记含AI合成内容. By the owner's decision of 2026-11-20, AI-generated media are published to Xiaohongshu without it. | configured, 2026-11-20, docs/freepost/ai-media-generation-plan.md (D-GEN-6) at 660a99f |
 | Native title input | The August composer accepted 40 characters without truncation. Its actual maximum was unestablished. Freepost's fit check uses the 20-character limit above. | measured, 2026-08-12, agent-service/skills/xiaohongshu/SKILL.md at 5e37eec |
 | Rich text | The note body is plain text. Use line breaks and symbols for structure. | measured, 2026-08-12, agent-service/skills/xiaohongshu/SKILL.md at 5e37eec |
 | Image formats | GIF images are refused. | measured, 2026-11-07, services/publisher/flows/xiaohongshu.py (composer diagnosis) |

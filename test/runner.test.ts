@@ -196,6 +196,23 @@ describe("Local Runner CLI daemon & publisher bridge", () => {
         deadlineAt: new Date(Date.now() + 600_000).toISOString(),
       },
       {
+        id: "cmtaskmetrics000000000008",
+        kind: "COLLECT_METRICS",
+        platform: "instagram",
+        profileRef: "prof-ig-1",
+        socialAccountId: "acct-ig-1",
+        loginSessionId: null,
+        payload: {
+          runId: "cmrunmetrics0000000000001",
+          targets: [{ id: "target-ig-1", externalId: "ig-post-999", externalUrl: "https://instagram.com/p/999", early: true }],
+          includeFollowers: true,
+          timeLimitMs: 120_000,
+          locale: "en-US",
+        },
+        leaseExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+        deadlineAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+      {
         id: "cmtaskdelete0000000000005",
         kind: "DELETE_PROFILE",
         platform: "instagram",
@@ -362,6 +379,42 @@ describe("Local Runner CLI daemon & publisher bridge", () => {
           post_id: "ig-reply-77",
         });
       }
+      if (req.method === "POST" && url.pathname === "/metrics/collect") {
+        expect(body?.runId).toBe("cmrunmetrics0000000000001");
+        expect(body?.posts).toEqual([
+          { targetId: "target-ig-1", externalId: "ig-post-999", externalUrl: "https://instagram.com/p/999" },
+        ]);
+        return sendJson(res, 200, {
+          status: "SUCCEEDED",
+          browserExited: true,
+          durationMs: 4200,
+          errorCode: null,
+          attemptedTargetIds: ["target-ig-1"],
+          items: [
+            {
+              targetId: "target-ig-1",
+              externalId: "ig-post-999",
+              externalUrl: "https://instagram.com/p/999",
+              source: "DOM",
+              collectorVersion: "instagram-v1",
+              views: 2500,
+              impressions: null,
+              reach: null,
+              likes: 110,
+              comments: 12,
+              saves: 20,
+              shares: 5,
+              clicks: null,
+              watchTimeSeconds: null,
+              avgWatchSeconds: null,
+              platformExtra: null,
+              missingReasons: {},
+            },
+          ],
+          followers: { followers: 5100, delta: 15, missingReasons: {} },
+          missingReasons: {},
+        });
+      }
       if (req.method === "DELETE" && url.pathname === "/profiles/prof-ig-1") {
         return sendJson(res, 200, { deleted: true });
       }
@@ -452,6 +505,14 @@ describe("Local Runner CLI daemon & publisher bridge", () => {
     expect(completions.get("cmtaskreplycomment0000007")).toMatchObject({
       outcome: "SUCCEEDED",
       postId: "ig-reply-77",
+    });
+    expect(completions.get("cmtaskmetrics000000000008")).toMatchObject({
+      outcome: "SUCCEEDED",
+      metricsResult: {
+        status: "SUCCEEDED",
+        browserExited: true,
+        followers: { followers: 5100, delta: 15 },
+      },
     });
     expect(completions.get("cmtaskdelete0000000000005")).toMatchObject({
       outcome: "SUCCEEDED",

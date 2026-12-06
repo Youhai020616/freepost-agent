@@ -7,7 +7,22 @@ export type RunnerTaskKind =
   | "WARMUP"
   | "DELETE_PROFILE"
   | "FETCH_COMMENTS"
-  | "REPLY_COMMENT";
+  | "REPLY_COMMENT"
+  | "COLLECT_METRICS"
+  | "LOCAL_LIST_DIR"
+  | "LOCAL_FIND_FILES"
+  | "LOCAL_READ_FILE"
+  | "LOCAL_INSPECT_FILE"
+  | "LOCAL_STAGE_MEDIA";
+
+export interface RunnerCapabilitiesPayload {
+  localWorkspaceEnabled: boolean;
+  rootMode: "HOME" | "CUSTOM";
+  customRootCount?: number;
+  hasFfprobe?: boolean;
+  watchEnabled?: boolean;
+  watchDirName?: string | null;
+}
 
 export interface ClaimedRunnerTask {
   id: string;
@@ -57,6 +72,8 @@ export interface RunnerCompletePayload {
   riskSignal?: boolean;
   snapshot?: Record<string, unknown>;
   commentResults?: Array<Record<string, unknown>>;
+  metricsResult?: Record<string, unknown>;
+  workspaceResult?: Record<string, unknown>;
 }
 
 export class RunnerAuthError extends Error {
@@ -147,6 +164,7 @@ export class LocalRunnerClient {
       hostname?: string | null;
       runnerVersion?: string | null;
       publisherVersion?: string | null;
+      capabilities?: RunnerCapabilitiesPayload;
     },
     signal?: AbortSignal,
   ): Promise<RunnerHeartbeatResult> {
@@ -201,6 +219,69 @@ export class LocalRunnerClient {
     const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream";
     const buffer = new Uint8Array(await response.arrayBuffer());
     return { bytes: buffer, contentType };
+  }
+
+  uploadStagedMediaRef(
+    taskId: string,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    return this.requestJson<Record<string, unknown>>(
+      `/api/runner/tasks/${encodeURIComponent(taskId)}/media-upload`,
+      body,
+      signal,
+    );
+  }
+
+  async uploadStagedMediaCloud(
+    taskId: string,
+    input: {
+      filename: string;
+      mime: string;
+      sha256: string;
+      bytes: Uint8Array;
+      width?: number;
+      height?: number;
+      duration?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    const deadline = AbortSignal.timeout(MEDIA_TIMEOUT_MS);
+    const combined = signal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, deadline])
+      : signal ?? deadline;
+    const form = new FormData();
+    form.set("mime", input.mime);
+    form.set("sha256", input.sha256);
+    if (input.width) form.set("width", String(input.width));
+    if (input.height) form.set("height", String(input.height));
+    if (input.duration !== undefined) form.set("duration", String(input.duration));
+    form.set("file", new Blob([Buffer.from(input.bytes)], { type: input.mime }), input.filename);
+
+    const path = `/api/runner/tasks/${encodeURIComponent(taskId)}/media-upload`;
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        Accept: "application/json",
+      },
+      body: form,
+      redirect: "error",
+      signal: combined,
+    });
+    const parsed = (await response.json().catch(() => null)) as
+      | { data?: Record<string, unknown>; error?: { message?: string } }
+      | null;
+    if (response.status === 401 || response.status === 403) {
+      throw new RunnerAuthError(response.status, "This local runner token was rejected or revoked.");
+    }
+    if (!response.ok || !parsed?.data) {
+      throw new RunnerHttpError(
+        response.status,
+        parsed?.error?.message ?? `Media upload failed (HTTP ${response.status})`,
+      );
+    }
+    return parsed.data;
   }
 
   completeTask(

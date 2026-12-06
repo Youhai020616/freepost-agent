@@ -1,9 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { copyFile, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 
 import { redactSecret } from "../api.js";
 import type { ClaimedRunnerTask, LocalRunnerClient, RunnerCompletePayload } from "./client.js";
+import {
+  computeFileSha256,
+  guessMimeType,
+  LocalFsError,
+  localFindFiles,
+  localInspectFile,
+  localListDir,
+  localReadFile,
+  resolveSafePath,
+  verifyStagedLocalMediaFile,
+  type LocalWorkspacePolicy,
+} from "./local-fs.js";
 
 export interface PublisherBridgeOptions {
   client: LocalRunnerClient;
@@ -11,6 +24,7 @@ export interface PublisherBridgeOptions {
   publisherSecret: string;
   mediaDir: string;
   headed: boolean;
+  localPolicy?: LocalWorkspacePolicy;
   fetchImpl?: typeof globalThis.fetch;
   loginPollMs?: number;
   leaseRenewMs?: number;
@@ -369,31 +383,70 @@ async function handlePublish(
 
       for (const entry of rawMedia) {
         if (!isRecord(entry)) continue;
-        const mediaId = asString(entry.mediaId);
         const type = entry.type === "video" ? "video" : "image";
         const alt = asString(entry.altText);
-        if (!mediaId) {
-          await options.client.completeTask(
-            task.id,
-            {
-              outcome: "FAILED",
-              error: "Media attachment is missing its ID for local runner download",
-              errorCode: "MEDIA_NOT_SUPPORTED",
-              retryable: false,
-            },
-            options.signal,
-          );
-          return;
-        }
-        const downloaded = await options.client.downloadTaskMedia(task.id, mediaId, options.signal);
         const objectId = randomUUID();
         const storageKey = `${RUNNER_MEDIA_WORKSPACE_SEGMENT}/${objectId}`;
         const localPath = join(targetDir, objectId);
-        await writeFile(localPath, downloaded.bytes, { mode: 0o600 });
-        stagedFiles.push(localPath);
+        const directSrc = asString(entry.localFilePath);
+        const expectedSha = asString(entry.localFileSha256);
+
+        let mimeType = asString(entry.mimeType);
+        if (directSrc && expectedSha) {
+          const policy: LocalWorkspacePolicy = options.localPolicy ?? {
+            enabled: true,
+            rootMode: "HOME",
+            homeDir: homedir(),
+            runnerDataDirs: [options.mediaDir],
+          };
+          try {
+            const verifiedSrc = await verifyStagedLocalMediaFile(policy, directSrc, expectedSha);
+            try {
+              await link(verifiedSrc, localPath);
+            } catch {
+              await copyFile(verifiedSrc, localPath);
+            }
+            stagedFiles.push(localPath);
+            mimeType = mimeType ?? guessMimeType(verifiedSrc);
+          } catch (err) {
+            const code = err instanceof LocalFsError ? err.code : "LOCAL_MEDIA_HASH_MISMATCH";
+            const msg = err instanceof Error ? err.message : "Local media hash verification failed";
+            await options.client.completeTask(
+              task.id,
+              {
+                outcome: "FAILED",
+                error: msg,
+                errorCode: code,
+                retryable: false,
+              },
+              options.signal,
+            );
+            return;
+          }
+        } else {
+          const mediaId = asString(entry.mediaId);
+          if (!mediaId) {
+            await options.client.completeTask(
+              task.id,
+              {
+                outcome: "FAILED",
+                error: "Media attachment is missing its ID for local runner download",
+                errorCode: "MEDIA_NOT_SUPPORTED",
+                retryable: false,
+              },
+              options.signal,
+            );
+            return;
+          }
+          const downloaded = await options.client.downloadTaskMedia(task.id, mediaId, options.signal);
+          await writeFile(localPath, downloaded.bytes, { mode: 0o600 });
+          stagedFiles.push(localPath);
+          mimeType = mimeType ?? downloaded.contentType;
+        }
+
         publisherMedia.push({
           type,
-          mimeType: asString(entry.mimeType) ?? downloaded.contentType,
+          mimeType: mimeType ?? "application/octet-stream",
           storageKey,
           ...(alt ? { alt } : {}),
         });
@@ -523,6 +576,8 @@ async function handleLoginSession(
     typeof task.payload.ttlSeconds === "number" && Number.isFinite(task.payload.ttlSeconds)
       ? Math.max(60, Math.min(2700, Math.round(task.payload.ttlSeconds)))
       : 1800;
+  const mode = task.payload.mode === "browse" ? "browse" : "login";
+  const initialUrl = asString(task.payload.initialUrl);
 
   const started = await publisherRequest<Record<string, unknown>>(options, "POST", "/login", {
     body: {
@@ -535,6 +590,8 @@ async function handleLoginSession(
       },
       ttlSeconds,
       headed: options.headed,
+      mode,
+      ...(initialUrl ? { initialUrl } : {}),
     },
     signal: options.signal,
   });
@@ -836,6 +893,218 @@ async function handleReplyComment(
   }
 }
 
+async function handleCollectMetrics(
+  task: ClaimedRunnerTask,
+  options: PublisherBridgeOptions,
+): Promise<void> {
+  const stopLease = startLeaseRenewal(
+    options.client,
+    task.id,
+    options.leaseRenewMs ?? 30_000,
+    options.signal,
+  );
+  try {
+    const runId = asString(task.payload.runId) ?? task.id;
+    const rawTargets = Array.isArray(task.payload.targets) ? task.payload.targets : [];
+    const posts = rawTargets
+      .filter(isRecord)
+      .slice(0, 200)
+      .flatMap((item) => {
+        const id = asString(item.id) ?? asString(item.targetId);
+        if (!id) return [];
+        return [{
+          targetId: id,
+          externalId: asString(item.externalId) ?? null,
+          externalUrl: asString(item.externalUrl) ?? null,
+        }];
+      });
+    const includeFollowers = task.payload.includeFollowers !== false;
+    const timeLimitMs =
+      typeof task.payload.timeLimitMs === "number" && Number.isFinite(task.payload.timeLimitMs)
+        ? Math.min(300_000, Math.max(1_000, Math.round(task.payload.timeLimitMs)))
+        : 300_000;
+    const startByEpochMs =
+      typeof task.payload.startByEpochMs === "number" && Number.isFinite(task.payload.startByEpochMs) && task.payload.startByEpochMs >= 1
+        ? Math.round(task.payload.startByEpochMs)
+        : undefined;
+    const expectedAccountId = asString(task.payload.expectedAccountId);
+    const locale = asString(task.payload.locale) ?? "en-US";
+
+    const res = await publisherRequest<Record<string, unknown>>(
+      options,
+      "POST",
+      "/metrics/collect",
+      {
+        body: {
+          runId,
+          platform: task.platform,
+          session: {
+            accountRef: task.socialAccountId ?? task.profileRef,
+            profileRef: task.profileRef,
+            locale,
+          },
+          posts,
+          includeFollowers,
+          timeLimitMs,
+          ...(startByEpochMs !== undefined ? { startByEpochMs } : {}),
+          ...(expectedAccountId ? { expectedAccountId } : {}),
+        },
+        timeoutMs: timeLimitMs + 45_000,
+        signal: options.signal,
+      },
+    );
+
+    if (!res.ok || !res.data || !isRecord(res.data)) {
+      await options.client.completeTask(
+        task.id,
+        {
+          outcome: "FAILED",
+          error: res.errorText ?? "Local publisher could not collect analytics",
+          errorCode: "PLATFORM_UNAVAILABLE",
+          retryable: true,
+        },
+        options.signal,
+      );
+      return;
+    }
+
+    const status = asString(res.data.status) ?? "FAILED";
+    const outcome = status === "SUCCEEDED" || status === "PARTIAL" ? "SUCCEEDED" : "FAILED";
+    await options.client.completeTask(
+      task.id,
+      {
+        outcome,
+        errorCode: asString(res.data.errorCode) ?? null,
+        metricsResult: res.data,
+      },
+      options.signal,
+    );
+  } finally {
+    stopLease();
+  }
+}
+
+async function handleLocalWorkspaceRead(
+  task: ClaimedRunnerTask,
+  options: PublisherBridgeOptions,
+): Promise<void> {
+  const policy: LocalWorkspacePolicy = options.localPolicy ?? {
+    enabled: true,
+    rootMode: "HOME",
+    homeDir: homedir(),
+    runnerDataDirs: [options.mediaDir],
+  };
+  try {
+    let result: Record<string, unknown>;
+    if (task.kind === "LOCAL_LIST_DIR") {
+      result = await localListDir(policy, task.payload);
+    } else if (task.kind === "LOCAL_FIND_FILES") {
+      result = await localFindFiles(policy, task.payload);
+    } else if (task.kind === "LOCAL_READ_FILE") {
+      result = await localReadFile(policy, task.payload);
+    } else {
+      result = await localInspectFile(policy, task.payload);
+    }
+    await options.client.completeTask(
+      task.id,
+      { outcome: "SUCCEEDED", workspaceResult: result },
+      options.signal,
+    );
+  } catch (err) {
+    const code = err instanceof LocalFsError ? err.code : "LOCAL_READ_FAILED";
+    const msg = err instanceof Error ? err.message : "Could not read local computer path";
+    await options.client.completeTask(
+      task.id,
+      { outcome: "FAILED", errorCode: code, error: msg, retryable: false },
+      options.signal,
+    );
+  }
+}
+
+async function handleLocalStageMedia(
+  task: ClaimedRunnerTask,
+  options: PublisherBridgeOptions,
+): Promise<void> {
+  const policy: LocalWorkspacePolicy = options.localPolicy ?? {
+    enabled: true,
+    rootMode: "HOME",
+    homeDir: homedir(),
+    runnerDataDirs: [options.mediaDir],
+  };
+  const mode = task.payload.mode === "local_ref" ? "local_ref" : "cloud";
+  try {
+    const rawPath = asString(task.payload.path);
+    const { canonical, relativePath } = await resolveSafePath(policy, rawPath);
+    const inspected = await localInspectFile(policy, { path: canonical, includeSha256: true });
+    const mime = typeof inspected.mime === "string" ? inspected.mime : guessMimeType(canonical);
+    if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+      throw new LocalFsError("LOCAL_UNSUPPORTED_MEDIA", `Unsupported media type (${mime}) for ${relativePath}`);
+    }
+    const { sha256, size } = await computeFileSha256(canonical);
+    const name = basename(canonical);
+    const width = typeof inspected.width === "number" ? inspected.width : undefined;
+    const height = typeof inspected.height === "number" ? inspected.height : undefined;
+    const duration = typeof inspected.durationSeconds === "number" ? inspected.durationSeconds : undefined;
+
+    let uploaded: Record<string, unknown>;
+    if (mode === "local_ref") {
+      let thumbnailBase64: string | undefined;
+      let thumbnailMime: string | undefined;
+      if (mime.startsWith("image/") && size <= 1_500_000) {
+        const bytes = await readFile(canonical);
+        thumbnailBase64 = bytes.toString("base64");
+        if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") {
+          thumbnailMime = mime;
+        }
+      }
+      uploaded = await options.client.uploadStagedMediaRef(
+        task.id,
+        {
+          mode: "local_ref",
+          mime,
+          localFilePath: canonical,
+          localFileSha256: sha256,
+          localFileSize: size,
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+          ...(duration !== undefined ? { duration } : {}),
+          ...(thumbnailBase64 ? { thumbnailBase64 } : {}),
+          ...(thumbnailMime ? { thumbnailMime } : {}),
+        },
+        options.signal,
+      );
+    } else {
+      const bytes = new Uint8Array(await readFile(canonical));
+      uploaded = await options.client.uploadStagedMediaCloud(
+        task.id,
+        { filename: name, mime, sha256, bytes, width, height, duration },
+        options.signal,
+      );
+    }
+
+    await options.client.completeTask(
+      task.id,
+      {
+        outcome: "SUCCEEDED",
+        workspaceResult: {
+          ...uploaded,
+          relativePath,
+          name,
+        },
+      },
+      options.signal,
+    );
+  } catch (err) {
+    const code = err instanceof LocalFsError ? err.code : "LOCAL_STAGE_FAILED";
+    const msg = err instanceof Error ? err.message : "Could not stage local media";
+    await options.client.completeTask(
+      task.id,
+      { outcome: "FAILED", errorCode: code, error: msg, retryable: false },
+      options.signal,
+    );
+  }
+}
+
 export async function executeRunnerTask(
   task: ClaimedRunnerTask,
   options: PublisherBridgeOptions,
@@ -856,5 +1125,14 @@ export async function executeRunnerTask(
       return handleFetchComments(task, options);
     case "REPLY_COMMENT":
       return handleReplyComment(task, options);
+    case "COLLECT_METRICS":
+      return handleCollectMetrics(task, options);
+    case "LOCAL_LIST_DIR":
+    case "LOCAL_FIND_FILES":
+    case "LOCAL_READ_FILE":
+    case "LOCAL_INSPECT_FILE":
+      return handleLocalWorkspaceRead(task, options);
+    case "LOCAL_STAGE_MEDIA":
+      return handleLocalStageMedia(task, options);
   }
 }
