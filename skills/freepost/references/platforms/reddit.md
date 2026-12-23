@@ -27,10 +27,21 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Post types | Browser publishing supports text (Markdown), image/gallery (1–20 images), video (1 video), and link (http/https targetSettings.linkUrl) via targetSettings.postType. | configured, 2026-11-20, services/publisher/flows/reddit.py |
 | Post flair | Many subreddits require a Post Flair before submission. Supply targetSettings.flairText or targetSettings.flairId (inspect live subreddit rules and flairs first). | researched, 2026-11-11, reddit.com (subreddit post requirements) |
-| First comment | Optional targetSettings.firstComment (up to 10,000 characters) and targetSettings.firstCommentDelaySeconds (0–300, default 45) post a top-level follow-up comment after publish succeeds. | configured, 2026-11-20, apps/web/src/lib/reddit/followup.ts |
+| First comment | In Compose, an author can add a first comment of up to 10,000 characters and a delay of 0–300 seconds after publication (default 45). Public API and MCP drafts cannot request a first comment. | configured, 2026-12-12, apps/web/src/lib/reddit/followup.ts and packages/capabilities/src/index.ts |
 | Post flags | Optional targetSettings flags: nsfw, spoiler, oc, brandAffiliate ('true'), and sendReplies ('false' to mute reply notifications). | configured, 2026-11-20, services/publisher/flows/reddit.py |
 | Cloud-phone media | The cloud-phone publisher requires exactly one image or video and a subreddit community. | configured, 2026-11-20, apps/web/src/lib/publishers/device-platforms.ts and apps/web/src/lib/devices/device-task-rules.ts |
 | Community requirements | Each community can impose its own rules, including allowed post types, required flair, minimum account karma/age, and title formatting. | researched, 2026-11-11, reddit.com (community rules) |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Reddit u/username is permanent and cannot be changed.) _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile displayName**: auto; max 30 chars _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile bio**: auto; max 200 chars _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile banner**: auto; 3:1 (rec 1500×500) _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, reddit.com/settings/profile)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, reddit.com/settings/profile)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

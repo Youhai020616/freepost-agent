@@ -25,12 +25,23 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Board placement | Specify targetSettings.boardName (or targetSettings.boardId from live boards) to file the Pin under a topical Board; set targetSettings.createBoardIfMissing='true' to create a missing board during publish. | configured, 2026-11-20, services/publisher/flows/pinterest.py |
+| Board placement | For browser accounts, use targetSettings.boardName or targetSettings.boardId to select an existing board. If you supply both, they must match. To create a board, use Compose. Public API and MCP drafts cannot request board creation. | configured, 2026-12-12, services/publisher/flows/pinterest.py and packages/capabilities/src/index.ts |
 | Destination link | An optional targetSettings.link must use HTTP or HTTPS (avoid URL shorteners; UTM parameters are supported). | configured, 2026-11-20, services/publisher/flows/pinterest.py |
 | Alt text | Optional targetSettings.altText (up to 500 characters) improves Pinterest visual search indexing and accessibility. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 | Tagged topics | Optional targetSettings.taggedTopics (comma-separated, up to 10 topics) maps to Pinterest's interest topic selector. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 | AI disclosures & options | Optional targetSettings flags: aiModified ('true'), syntheticPerformer ('true', requires aiModified), allowComments ('false' to disable), and showSimilarProducts ('false' to disable). | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
 | Image dimensions | Pinterest rejects very small images (such as 64×64) in the web Pin builder and recommends a 2:3 portrait image such as 1,000 by 1,500 pixels. | measured, 2026-11-30, pinterest.com/pin-creation-tool/ |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Changing Pinterest @username alters profile URLs and disrupts pin SEO; forbidden in Freepost.) _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile displayName**: auto; 1–65 chars _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile bio**: auto; max 500 chars _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile website**: auto; max 200 chars _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
+- **Profile fields Freepost can change**: bio, website, avatar _(measured, 2026-12-23, pinterest.com/settings/edit-profile)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

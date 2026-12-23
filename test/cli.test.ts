@@ -23,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mockFetch({ mime = "video/mp4", platform = draft.platform } = {}) {
+function mockFetch({ mime = "video/mp4", platform = draft.platform, publications = [] as object[] } = {}) {
   const tools: Array<{ name: string; arguments: Record<string, unknown> }> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const url = new URL(String(input));
@@ -50,6 +50,9 @@ function mockFetch({ mime = "video/mp4", platform = draft.platform } = {}) {
         return new Response(null, { status: 202 });
       case "tools/call":
         tools.push(rpc.params);
+        if (["posts_publish", "publications_get"].includes(rpc.params.name) && publications.length) {
+          return respond({ content: [], structuredContent: { data: publications.shift() } });
+        }
         return respond({
           content: [],
           structuredContent: rpc.params.name === "platforms_rules" ? { data: [{ platform }] } : { data: { id: "draft" } },
@@ -205,4 +208,179 @@ it("refuses warmup-update and warmup-run without --confirmed before making netwo
   });
   expect(fetch).not.toHaveBeenCalled();
   expect(tools).toEqual([]);
+});
+
+it("supports --content-file and --format on validate, draft, and update (with extension inference)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "freepost-cli-md-"));
+  try {
+    const mdPath = join(dir, "article.md");
+    const htmlPath = join(dir, "article.html");
+    await writeFile(mdPath, "### 一、标题\n\n**加粗**\n", "utf8");
+    await writeFile(htmlPath, "<h2>标题</h2><p>正文</p>", "utf8");
+
+    const { tools } = mockFetch({ platform: "zhihu" });
+
+    // Standalone flags with --content-file (.md auto-infers contentFormat: "markdown").
+    const draftRes = await runCli(
+      "draft",
+      "--content-file", mdPath,
+      "--title", "知乎长文",
+      "--account", "acc-zhihu-1",
+      "--media", `${videoId},${coverId}`,
+      "--idempotency-key", "md-key-1",
+    );
+    expect(draftRes.exitCode, draftRes.stderr).toBeUndefined();
+    expect(tools.at(-1)).toEqual({
+      name: "posts_create",
+      arguments: {
+        content: "### 一、标题\n\n**加粗**\n",
+        contentFormat: "markdown",
+        title: "知乎长文",
+        targetAccounts: ["acc-zhihu-1"],
+        mediaIds: [videoId, coverId],
+        idempotencyKey: "md-key-1",
+      },
+    });
+
+    // Validate with .html file auto-infers contentFormat: "html".
+    const valRes = await runCli("validate", "--content-file", htmlPath, "--platform", "zhihu", "--title", "HTML 标题");
+    expect(valRes.exitCode, valRes.stderr).toBeUndefined();
+    expect(tools.at(-1)).toEqual({
+      name: "posts_validate",
+      arguments: {
+        content: "<h2>标题</h2><p>正文</p>",
+        contentFormat: "html",
+        platform: "zhihu",
+        title: "HTML 标题",
+      },
+    });
+
+    // Update with explicit --format override + --content-file.
+    const updRes = await runCli("update", "post-1", "--content-file", mdPath, "--format", "plain");
+    expect(updRes.exitCode, updRes.stderr).toBeUndefined();
+    expect(tools.at(-1)).toEqual({
+      name: "posts_update",
+      arguments: {
+        id: "post-1",
+        content: "### 一、标题\n\n**加粗**\n",
+        contentFormat: "plain",
+      },
+    });
+
+    // A .txt file replaces formatted text with plain text.
+    const txtPath = join(dir, "note.txt");
+    await writeFile(txtPath, "规格 2*3*4", "utf8");
+    await runCli("update", "post-1", "--content-file", txtPath);
+    expect(tools.at(-1)).toEqual({
+      name: "posts_update",
+      arguments: { id: "post-1", content: "规格 2*3*4", contentFormat: "plain" },
+    });
+
+    // A draft without a key gets one, shown so the same draft can be retried.
+    const keyless = await runCli("draft", "--content-file", mdPath, "--account", "acc-zhihu-1");
+    expect(keyless.exitCode, keyless.stderr).toBeUndefined();
+    const { idempotencyKey } = tools.at(-1)!.arguments as { idempotencyKey: string };
+    expect(idempotencyKey).toMatch(/^cli-draft-[0-9a-f-]{36}$/);
+    expect(keyless.stderr).toContain(idempotencyKey);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("refuses invalid --format or duplicate --content-file/JSON content before network calls", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "freepost-cli-md-err-"));
+  try {
+    const mdPath = join(dir, "post.md");
+    await writeFile(mdPath, "# Title\n", "utf8");
+    const { fetch, tools } = mockFetch();
+
+    expect(await runCli("draft", JSON.stringify({ content: "inline" }), "--format", "rtf")).toMatchObject({
+      exitCode: 1,
+      stderr: expect.stringContaining("--format must be one of: plain, markdown, html"),
+    });
+    expect(await runCli("draft", JSON.stringify({ content: "inline" }), "--content-file", mdPath)).toMatchObject({
+      exitCode: 1,
+      stderr: expect.stringContaining("Supply the post body once"),
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(tools).toEqual([]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("points the removed runner command to Freepost Desktop without repeating its token", async () => {
+  const { fetch } = mockFetch();
+  const result = await runCli("runner", "start", "--token", "fplr_fixture_token");
+  expect(result).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("Freepost Desktop") });
+  expect(result.stderr).not.toContain("fplr_fixture_token");
+  expect((await runCli("--help")).stdout).not.toContain("runner");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps every repeated --media in order and refuses to drop another repeated flag", async () => {
+  const { tools } = mockFetch({ platform: "instagram" });
+  const input = { content: "Five photos", idempotencyKey: "repeat-1" };
+  const media = await runDraft(input, "--account", "acc-1", "--media", "one", "--media=two", "--media", "three,four");
+  expect(media.exitCode, media.stderr).toBeUndefined();
+  expect(tools.at(-1)).toEqual({
+    name: "posts_create",
+    arguments: { ...input, targetAccounts: ["acc-1"], mediaIds: ["one", "two", "three", "four"] },
+  });
+
+  const sent = tools.length;
+  const accounts = await runDraft(input, "--account", "acc-1", "--account", "acc-2");
+  expect(accounts.exitCode).toBe(1);
+  expect(accounts.stderr).toContain("Use --account only once.");
+  const missing = await runDraft(input, "--media", "--title", "Title");
+  expect(missing.exitCode).toBe(1);
+  expect(tools).toHaveLength(sent);
+});
+
+const deliveryId = "delivery-1";
+const publishing = { id: deliveryId, status: "RUNNING", outcome: { status: "pending", deliveryId } };
+const verification = { url: "https://freepost.test/dashboard?verify=session-1", expiresAt: "2026-12-22T15:10:00.000Z" };
+const verifying = { ...publishing, outcome: { ...publishing.outcome, verification } };
+const posted = { id: deliveryId, status: "SUCCEEDED", outcome: { status: "succeeded", externalId: "1", externalUrl: null } };
+const publishArgs = ["publish", "post-1", "--idempotency-key", "k", "--confirmed"];
+
+it("says that a publication waits for its owner, with the link", async () => {
+  mockFetch({ publications: [verifying] });
+  const { stdout, stderr, exitCode } = await runCli("publication", deliveryId);
+  expect(stderr).toContain(verification.url);
+  expect(stderr).toContain("do not publish it again");
+  expect(JSON.parse(stdout).data.outcome.verification).toEqual(verification);
+  expect(exitCode).toBeUndefined();
+});
+
+it("points an unfinished publish at the command that follows it", async () => {
+  const { tools } = mockFetch({ publications: [{ status: "pending", deliveryId }] });
+  const { stdout, stderr } = await runCli(...publishArgs);
+  expect(stderr).toContain(`freepost publication ${deliveryId} --wait`);
+  expect(JSON.parse(stdout).data).toEqual({ status: "pending", deliveryId });
+  expect(tools.map(tool => tool.name)).toEqual(["posts_publish"]);
+});
+
+it("follows a publish to its result, announces a verification once and never publishes twice", async () => {
+  const { tools } = mockFetch({ publications: [{ status: "pending", deliveryId }, publishing, verifying, verifying, posted] });
+  // Only the three seconds between two reads; request timeouts keep their length.
+  const schedule = globalThis.setTimeout;
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => schedule(run, ms === 3_000 ? 0 : ms)) as never);
+  try {
+    const { stdout, stderr } = await runCli(...publishArgs, "--wait");
+    expect(JSON.parse(stdout).data).toEqual(posted);
+    expect(stderr.split(verification.url)).toHaveLength(2);
+  } finally {
+    timer.mockRestore();
+  }
+  expect(tools.map(tool => tool.name)).toEqual(["posts_publish", ...Array(4).fill("publications_get")]);
+  expect(tools[0].arguments).toEqual({ id: "post-1", idempotencyKey: "k" });
+});
+
+it("offers --wait only where there is something to follow", async () => {
+  const { fetch } = mockFetch();
+  for (const args of [["schedule", "post-1", "2027-01-01T00:00:00Z", "--idempotency-key", "k", "--confirmed", "--wait"], ["post", "post-1", "--wait"]]) {
+    expect((await runCli(...args)).exitCode).toBe(1);
+  }
+  expect(fetch).not.toHaveBeenCalled();
 });

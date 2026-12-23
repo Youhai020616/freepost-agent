@@ -11,7 +11,7 @@ Use Freepost from Claude Code, Codex, Cursor, or your terminal. The package talk
 
 Browse the [Freepost MCP server on Glama](https://glama.ai/mcp/servers/Youhai020616/freepost-agent) to:
 
-- inspect all 24 tools, 22 platform rule resources, 5 prompts, and quality score
+- inspect all 29 tools, 22 platform rule resources, 6 prompts, and quality score
 - test the server online before installing using [Glama MCP Inspector](https://glama.ai/mcp/inspector)
 
 ## Install
@@ -102,6 +102,18 @@ npx freepost post <post-id>
 
 `draft`, `validate`, and `update` accept an inline JSON object, `@FILE`, or `-` for stdin. See the [Freepost API docs](https://freepost.io/developers/api) (OpenAPI contract: `https://freepost.io/api/v1/openapi.json`) for input fields. For example, a draft's JSON can include `content`, `targetAccounts` (Freepost account IDs), optional `title` and `mediaIds`, and an `idempotencyKey` you retain for retries.
 
+To publish an article, pass the file itself. The format follows its extension, the title comes from `--title`, the front matter or the opening heading, and `--account` selects the destination:
+
+```sh
+npx freepost validate --content-file ./article.md --account <account-id>
+npx freepost draft --content-file ./article.md --account <account-id>
+npx freepost update <post-id> --content-file ./article.md
+```
+
+Local images in the file (`![caption](./images/chart.png)`, reference links or `<img src>`) are uploaded and attached in place. Paths start from the file's own folder, and an image has to lie in it: an article may come from someone else, so it cannot pick up pictures from the rest of the computer. If the images are kept elsewhere, name that folder with `--images-from ./assets`. `validate` uploads them too, so that it checks the real post. An image is stored once: the CLI remembers it by its contents in `~/.config/freepost/uploaded-images.json`. This needs `media:read` and `media:write`; `update` also reads the post and drops images the article no longer shows. Images on the web are not fetched: upload them first and use the returned ID as `freepost-media://<id>`.
+
+Zhihu shows Markdown tables and nested lists natively. Dayu and Xueqiu have no tables, so each one is published there as an image. Other platforms receive readable plain text.
+
 For a single-video draft on Douyin, Xiaohongshu, Bilibili, or WeChat Channels (`tencent`), keep only the video ID in `mediaIds`. Set `targetSettings.coverMediaId` in the JSON, or pass `--cover-media-id ID` to `draft` with the ID of an image already in the workspace. The same JSON field is available to `posts_validate` and `posts_create` in both MCP modes.
 
 ```sh
@@ -113,30 +125,45 @@ npx freepost draft @draft-with-idempotency-key.json --cover ./cover.png
 Ask the user to approve the exact content, destination, and time before publishing or scheduling. The bundled stdio tools require `confirmed: true`, and the CLI requires `--confirmed`. Freepost enforces `publish:write` for publishing and `schedules:write` for scheduling. Select those scopes when creating a key that needs them.
 
 ```sh
-npx freepost publish <post-id> --idempotency-key <publish-key> --confirmed
+npx freepost publish <post-id> --idempotency-key <publish-key> --confirmed --wait
 npx freepost schedule <post-id> 2099-07-02T09:00:00+08:00 --idempotency-key <schedule-key> --confirmed
 npx freepost publication <delivery-id>
 ```
 
+`--wait` on `publish` and `publication` stays until the platform's result is known. If the platform asks for a verification, it prints a link to complete it.
+
 Reuse the same idempotency key for the same request after a lost response. Check a pending or unknown delivery with `publication` before taking further action.
 
-### Local Runner daemon
+### Account profile decoration (Pro+)
 
-To run managed social account sessions on your own machine's IP alongside a local publisher service, use the `runner` subcommand:
+Available on **Pro plan and above** (Cloud Browser and Freepost Desktop). Only fields with `available: true` in `profile rules` can be changed: each was confirmed on a real account first. The others are changed on the platform itself. Requires `accounts:profile:read` for inspecting rules/profiles/plans and opt-in `accounts:profile:write` for applying updates. `--avatar` and `--banner` accept either an existing workspace media ID or a local image path (auto-uploaded). Changing unique `@handle` / platform IDs is forbidden. High-impact fields (long cooldowns, coin costs, or verified badge risks) require `--ack-risk` (or `--review` to queue for human approval).
 
 ```sh
-npx freepost runner status --url https://freepost.io --token <runner-token>
-npx freepost runner start --url https://freepost.io --token <runner-token> --publisher-url http://127.0.0.1:8090 --publisher-secret <secret>
+npx freepost profile rules xiaohongshu
+npx freepost profile get <account-id> --fresh
+npx freepost profile plan <account-id> --bio "New bio" --avatar ./avatar.png
+npx freepost profile apply <account-id> --bio "New bio" --avatar ./avatar.png --confirmed --wait
+npx freepost profile status <update-id>
 ```
+
+To run accounts on your own computer, use [Freepost Desktop](https://freepost.io/download).
+
+## Upgrading from 0.4
+
+- `runner` is gone. To run accounts on your own computer, use [Freepost Desktop](https://freepost.io/download).
+- `--media` can be repeated: every ID is kept. Before, only the last one was.
+- `--content-file` uploads the article's local images.
+- `publish` and `publication` take `--wait`.
 
 ## MCP tools, resources, and prompts
 
-When `FREEPOST_API_KEY` (or a stored key from `freepost login`) is present, `freepost mcp` discovers the live service's tool, resource, and prompt schemas over Streamable HTTP. Without a key configured, `freepost mcp` still serves the bundled catalog for inspection (`tools/list`, `resources/list`, `resources/read`, `prompts/list`, and `prompts/get`) while requiring a workspace API key for any `tools/call`. These are the 24 tools implemented by the Freepost MCP API at this release:
+When `FREEPOST_API_KEY` (or a stored key from `freepost login`) is present, `freepost mcp` discovers the live service's tool, resource, and prompt schemas over Streamable HTTP. Without a key configured, `freepost mcp` still serves the bundled catalog for inspection (`tools/list`, `resources/list`, `resources/read`, `prompts/list`, and `prompts/get`) while requiring a workspace API key for any `tools/call`. These are the 29 tools implemented by the Freepost MCP API at this release:
 
 | Tools | CLI / REST |
 | --- | --- |
 | `accounts_list`, `usage_get`, `platforms_rules` | `accounts`, `usage`, `rules` |
 | `accounts_warmupGet`, `accounts_warmupUpdate`, `accounts_warmupRunNow` | `warmup`, `warmup-update`, `warmup-run` (`GET`/`PUT /api/v1/accounts/{id}/warmup`, `POST /api/v1/accounts/{id}/warmup/run-now`) |
+| `accounts_profileRules`, `accounts_profileGet`, `accounts_profilePlan`, `accounts_profileApply`, `accounts_profileStatus` | `profile rules`, `profile get`, `profile plan`, `profile apply`, `profile status` (`GET /api/v1/platforms/profile-rules`, `GET /api/v1/accounts/{id}/profile`, `POST /api/v1/accounts/{id}/profile/plan`, `POST /api/v1/accounts/{id}/profile/apply`, `GET /api/v1/profile-updates/{id}`) |
 | `media_upload` | `upload` accepts a local file or a public URL |
 | `posts_validate`, `posts_create`, `posts_update`, `posts_delete` | `validate`, `draft`, `update`, `delete` |
 | `posts_get`, `publications_get` | `post`, `publication` |
@@ -155,6 +182,7 @@ When `FREEPOST_API_KEY` (or a stored key from `freepost login`) is present, `fre
 - `triage_comment_inbox`: Triage pending comments across connected accounts and save human-reviewable `PENDING_APPROVAL` reply drafts.
 - `weekly_performance_review`: Summarize cross-platform views, follower growth, top posts, and coverage gaps for the selected period.
 - `review_passive_warmup`: Inspect strictly read-only passive browsing (`PASSIVE_BROWSE`) account warm-up status and risk holds.
+- `decorate_account_profile`: Inspect platform profile edit limits & cooldowns, validate a proposed avatar/bio/displayName/banner update, show a Before/After Diff with risk advisories, and apply after explicit human confirmation (Pro plan and above).
 
 The CLI's `posts`, `media`, and `upload` commands use REST. Local uploads
 use multipart and allow videos up to 150 MiB, images up to 10 MiB and an

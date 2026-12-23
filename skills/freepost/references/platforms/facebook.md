@@ -16,7 +16,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Title maximum | Not applicable | — |
 | Body maximum | 63206 | researched, 2026-11-11, facebook.com (text post length) |
 | Body counting | Unicode code points, including hashtags. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
-| Media requirement | required | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
+| Media requirement | optional | measured, 2026-12-22, facebook.com composer: a text-only profile post reached the Post button |
 | Media kinds | image, video | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Media maximum | 10 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Use #topic in the post body. Maximum unknown. | researched, 2026-11-11, facebook.com (platform skill research) |
@@ -25,7 +25,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
+| Audience | A profile post is public unless targetSettings.audience is default, which keeps the audience set on Facebook. The owner's default is never changed. | configured, 2026-11-20, services/publisher/flows/facebook_audience.py |
 | Structured tags | The publisher consumes at most 30 separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/facebook.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Facebook personal username/URL changes are restricted; forbidden in Freepost.) _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile displayName**: interactive; 2–50 chars; limit: 1 per 60 days; moderation review; Requires password confirmation and locks further name changes for 60 days. _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile bio**: auto; max 101 chars _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile banner**: auto; 3:1 (rec 1500×500) _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile website**: auto; max 200 chars _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile location**: auto; max 60 chars _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, facebook.com/help personal profile name policy)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

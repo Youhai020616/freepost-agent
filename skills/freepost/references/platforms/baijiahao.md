@@ -21,12 +21,25 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 1 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Unknown | — |
 | Cover | The video composer requires a landscape cover. The publisher waits for an auto-generated cover. | configured, 2026-11-20, services/publisher/flows/baijiahao.py |
-| Creation declaration (创作声明) (`declaration`) | A video requires a creation declaration (无需声明, 含AI生成内容, 内容为转载, 含虚构演绎内容, 内容含营销信息, or 个人观点，仅供参考). Agent access does not expose this setting. | measured, 2026-11-27, baijiahao.baidu.com video composer: 必选声明 dialog |
+| Creation declaration (创作声明) (`declaration`) | A video requires a creation declaration (无需声明, 含AI生成内容, 内容为转载, 含虚构演绎内容, 内容含营销信息, or 个人观点，仅供参考). Use the author's explicit choice. | measured, 2026-11-27, baijiahao.baidu.com video composer: 必选声明 dialog |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
-| Portrait video | A portrait video opens a single 50-character description field; the publisher puts the title there without the body. | measured, 2026-11-27, baijiahao.baidu.com video composer |
+| Portrait video | The portrait video editor has one field for the title. Leave the separate body and tags empty. Freepost stops before submission if that field cannot preserve your text. | measured, 2026-11-27, baijiahao.baidu.com video composer |
 | Platform article covers | Published guides describe single-image or three-image article covers. Freepost supports video posts here. | researched, 2026-11-11, kuku.baidu.com and seowhy.com (platform skill research) |
 | Structured tags | The publisher consumes at most five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/baijiahao.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (百家号主体与账号领域受严格限制（领域注册后仅能改 1 次），禁止修改。) _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile displayName**: interactive; 2–20 chars; limit: 通常每年 1–2 次（以百家号后台实时剩余次数为准）; moderation review _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile bio**: auto; max 100 chars; limit: 1 次 / 自然月; moderation review _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile avatar**: Unsupported _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, baijiahao.baidu.com account settings)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

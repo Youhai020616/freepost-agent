@@ -21,12 +21,25 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 20 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Unknown | — |
 | Cover | Unknown | — |
-| Video domain (领域) (`category`) | A video requires a domain. Agent access does not expose this setting. | configured, 2026-11-20, services/publisher/flows/zhihu.py |
-| Video originality (原创视频) (`originality`) | A video requires choosing whether it is original (original or reprint). Agent access does not expose this setting. | measured, 2026-11-27, www.zhihu.com/zvideo/upload-video: 原创视频 switch |
+| Video domain (领域) (`category`) | A video requires a domain. Use the author's explicit choice. | configured, 2026-11-20, services/publisher/flows/zhihu.py |
+| Video originality (原创视频) (`originality`) | A video requires choosing whether it is original (original or reprint). Use the author's explicit choice. | measured, 2026-11-27, www.zhihu.com/zvideo/upload-video: 原创视频 switch |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Video title | The publisher requires 5–50 characters for a video title. | configured, 2026-11-20, services/publisher/flows/zhihu.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (知乎个性域名变更受限，严禁通过 Agent 修改。) _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile displayName**: interactive; 2–20 chars; limit: 普通用户每 180 天 1 次；盐选会员每 60 天 1 次; moderation review _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile bio**: auto; max 100 chars; limit: 新号或改动后 7–15 天忌连续修改; moderation review _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); limit: 新号或改动后 7–15 天忌连续修改; moderation review _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile banner**: auto; 3:1 (rec 1500×500); moderation review _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile fields Freepost can change**: bio _(measured, 2026-12-23, www.zhihu.com/people/edit)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, www.zhihu.com/people/edit)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

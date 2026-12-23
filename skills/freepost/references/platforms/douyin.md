@@ -28,6 +28,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops portrait images to 3:4, landscape images to 4:3 and square images to both. Douyin chooses covers for unfilled slots. A successful publication can carry a COVER_NOT_APPLIED warning. | configured, 2026-11-22, services/publisher/flows/douyin.py |
 | Long image posts | Third-party reporting describes a separate long image format with up to 8,000 characters and 30 images. Freepost does not use that format. | researched, 2026-11-11, hailuoshe.com (December 2025 reporting recorded in the platform skill) |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (抖音号终身仅可成功修改 1 次，严禁通过 Agent 修改。) _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile displayName**: app_only; 抖音网页端的个人主页没有“编辑资料”，请在抖音 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile bio**: app_only; 抖音网页端的个人主页没有“编辑资料”，请在抖音 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile avatar**: app_only; 抖音网页端的个人主页没有“编辑资料”，请在抖音 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, signed-in web profile and creator pages)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

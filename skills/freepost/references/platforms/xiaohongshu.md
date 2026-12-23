@@ -31,6 +31,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Rich text | The note body is plain text. Use line breaks and symbols for structure. | measured, 2026-08-12, agent-service/skills/xiaohongshu/SKILL.md at 5e37eec |
 | Image formats | GIF images are refused. | measured, 2026-11-07, services/publisher/flows/xiaohongshu.py (composer diagnosis) |
 | Structured tags | Separate tags from the caller become topics after the body, skipping ones the body already has; they share the 10-topic limit with the body's own. | configured, 2026-11-20, services/publisher/flows/xiaohongshu.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (小红书号一生仅可修改 1 次且不可撤销，严禁通过 Agent 修改。) _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile displayName**: app_only; 小红书网页端没有“编辑资料”，请在小红书 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile bio**: app_only; 小红书网页端没有“编辑资料”，请在小红书 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile avatar**: app_only; 小红书网页端没有“编辑资料”，请在小红书 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, signed-in web profile and creator pages)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

@@ -27,6 +27,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Mentions | Published guides report up to 20 @mentions. | researched, 2026-11-11, bundle.social and sociality.io (platform skill research) |
 | Clickable links in captions | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Instagram @username carries a 14-day cooldown and breaks links; forbidden in Freepost.) _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile displayName**: auto; 1–64 chars; limit: 2 per 14 days; badge risk: Meta Verified accounts may require re-review after changing display name. _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile bio**: auto; max 150 chars _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile banner**: Unsupported _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile website**: app_only; max 200 chars; Instagram external links are managed in the mobile app. _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, help.instagram.com profile & name policy)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, help.instagram.com profile & name policy)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

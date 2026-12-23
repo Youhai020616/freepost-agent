@@ -21,12 +21,25 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 1 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Use #topic# in the post body. Both hash signs are required for a Weibo topic. Maximum unknown. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
 | Cover | Weibo cuts frames from the uploaded video and selects the first as the cover. No separate cover upload was needed in the measured composer. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
-| Content type (类型) (`weiboType`) | The video composer requires a content type (原创 or 二创), chosen by the author in Compose; Freepost never picks it. The platform's 转载 choice requires a source and is not offered. Agent access does not expose this setting. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
+| Content type (类型) (`weiboType`) | The video composer requires a content type (原创 or 二创), chosen by the author. The platform's 转载 choice requires a source and is not offered. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Content declaration (内容声明) | The declaration is optional in the video composer. | measured, 2026-11-20, tasks/weibo-publishing.md at f8eb92d |
 | Platform image posts | Previous reporting says image posts allow nine images, or up to 18 for accounts above 100,000 followers. Freepost supports video posts only here. | researched, 2026-11-11, kuku.baidu.com (platform skill research) |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (微博底层 UID 不可修改。) _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile displayName**: interactive; 4–30 chars; limit: 普通用户每年 1 次（VIP 更多），每次改后 7 天冷却; moderation review _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile bio**: auto; max 140 chars; moderation review _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); moderation review _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile fields Freepost can change**: bio _(measured, 2026-12-23, weibo.com/set/index)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, weibo.com/set/index)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

@@ -21,11 +21,25 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 1 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Unknown | — |
 | Cover | Unknown | — |
+| Content declaration (内容声明) (`declaration`) | Use the author's explicit choice of 内容无需标注, 含AI生成内容, 含虚构演绎内容, 内容含营销信息, 个人观点，仅供参考 or 内容为转载. | configured, 2026-11-20, services/publisher/flows/hupu.py |
 | Forum section (专区) | The publisher selects 步行街 → 步行街主干道. | configured, 2026-11-20, services/publisher/flows/hupu.py |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Content policy | Hupu's forum rules prohibit political-current-affairs content. | researched, 2026-11-11, m.hupu.com (forum rules) |
 | Structured tags | The publisher consumes at most five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/hupu.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (虎扑底层账号 ID 不可修改。) _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile displayName**: Unsupported _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile bio**: Unsupported _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile avatar**: app_only; 虎扑网页端会提示“请前往虎扑App更换头像”，请在虎扑 App 里修改。 _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, my.hupu.com/set.php)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, my.hupu.com/set.php)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

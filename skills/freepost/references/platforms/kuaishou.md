@@ -28,6 +28,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Custom video cover | Freepost leaves cover selection to Kuaishou. Custom covers are disabled until the creator-page upload is verified. | configured, 2026-11-22, tasks/cross-platform-video-cover-plan.md (#118) at 89a8e82 |
 | Video limits | The web uploader accepts videos up to 15 minutes and 4 GB. | researched, 2026-11-11, kuaishou.com help |
 | Structured tags | The publisher consumes at most three separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/kuaishou.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (快手号每 90 天仅可修改 1 次，严禁通过 Agent 修改。) _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile displayName**: app_only; 快手创作者平台没有修改资料的入口，请在快手 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile bio**: app_only; 快手创作者平台没有修改资料的入口，请在快手 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile avatar**: app_only; 快手创作者平台没有修改资料的入口，请在快手 App 里修改。 _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, signed-in web profile and creator pages)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, signed-in web profile and creator pages)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

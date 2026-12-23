@@ -21,7 +21,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media maximum | 1 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | The creator form uses ordinary tag chips. It allows one separate campaign topic. Maximum 10. | researched, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9; bilibili.com/opus/1106096748969852979 |
 | Cover | Bilibili requires a populated main video cover. An experiment cover cannot fill that slot. The measured publishing flow can take a frame from the video when needed. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
-| Creation statement (创作声明) (`creationStatement`) | The native form requires a choice. The measured publishing flow accepts none, repost, or a label offered by the account. Current Freepost agent access cannot publish to Bilibili or set this field. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
+| Creation statement (创作声明) (`creationStatement`) | The native form requires a choice. The measured publishing flow accepts none, repost, or a label offered by the account. Use the author's explicit choice. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
 | Repost source (转载来源) (`reprintSource`) | Reposts require 1–200 UTF-16 code units of source text. The original-work forbid-reposting option is independent of the statement and unavailable on reposts. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
 | Video category (分区) (`category`) | The native form requires a video category. The measured publishing flow selects a category if the caller omits it. | measured, 2026-11-18, tasks/bilibili-linkedin-threads-publishing.md at ad7b1d9 |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
@@ -29,6 +29,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops landscape and square images to 4:3 and 16:9 for the main cover. Bilibili uses a frame from the video for a portrait image, an omitted ID or a custom cover failure. A successful publication can carry a COVER_NOT_APPLIED warning when a custom cover fails. | configured, 2026-11-22, services/publisher/flows/bilibili.py |
 | Ordinary tags | The measured publishing flow requires one to ten ordinary tags. | configured, 2026-11-20, services/publisher/flows/bilibili.py at ad7b1d9 |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (B 站 UID 永久不可修改。) _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile displayName**: interactive; 2–16 chars; limit: 每 30 天 1 次（全站唯一不可重名）; cost: 6 coins; moderation review; 修改昵称每次消耗 6 个 B 站硬币。 _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile bio**: auto; max 70 chars; moderation review _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); moderation review _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile fields Freepost can change**: bio _(measured, 2026-12-23, account.bilibili.com settings pages)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, account.bilibili.com settings pages)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

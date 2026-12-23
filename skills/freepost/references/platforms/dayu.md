@@ -20,8 +20,8 @@ Measured rules come from a live composer. Researched rules come from published s
 | Media kinds | image, video | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Media maximum | 20 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Topics | Unknown | — |
-| Cover | The video publisher requires one image attachment as the cover, up to 5 MB according to the recorded uploader rules. Agent access rejects mixed media during validation, so it cannot prepare that video format. | configured, 2026-11-20, services/publisher/flows/dayu.py and apps/web/src/lib/posts/media-rules.ts |
-| Video category (分类) (`category`) | A video requires a category. Agent access does not expose this setting. | configured, 2026-11-20, services/publisher/flows/dayu.py |
+| Cover | The video publisher requires one image attachment as the cover, up to 5 MB according to the recorded uploader rules. Attach the video and this one image together in mediaIds. | configured, 2026-11-20, services/publisher/flows/dayu.py and apps/web/src/lib/posts/media-rules.ts |
+| Video category (分类) (`category`) | A video requires a category. Use the author's explicit choice. | configured, 2026-11-20, services/publisher/flows/dayu.py |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
@@ -30,6 +30,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Title counting | A Latin character (U+0000 to U+00FF) counts as half a character. An article title's total rounds up; the video form shows half units. | configured, 2026-11-20, packages/types/src/platform-content.ts (dayuTitleUnits) |
 | Information source | The publisher selects AI生成 for AI-generated media and 无需标注 otherwise. | configured, 2026-11-20, services/publisher/flows/dayu.py |
 | Structured tags | The video publisher consumes at most five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/dayu.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (大鱼号主体变更需官方邮件审核，禁止通过 Agent 修改。) _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile displayName**: interactive; 2–20 chars; limit: 通常每年 1–2 次（加 V 认证后需提交资质审核）; badge risk: 加 V 认证账号改名需提交资质材料重新审核。; moderation review _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile bio**: auto; max 100 chars; limit: 以后台实时剩余次数为准，忌频繁修改; moderation review _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); limit: 以后台实时剩余次数为准，忌频繁修改; moderation review _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile banner**: Unsupported _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile website**: Unsupported _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(researched, 2026-12-20, Official platform help centers and creator studio profile policies)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

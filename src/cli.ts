@@ -1,13 +1,13 @@
 #!/usr/bin/env node
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 
 import { version } from "../package.json";
+import { inlineMediaIds, uploadArticleImages } from "./article-images.js";
 import { checkConnection, FreepostClient, getDiagnostics, redactSecret } from "./api.js";
 import { readApiKey } from "./credentials.js";
 import { callTool, runMcp } from "./mcp.js";
-import { resolveRunnerConfig } from "./runner/config.js";
-import { checkRunnerStatus, runLocalRunnerDaemon } from "./runner/daemon.js";
 import { runLogin, runSetup } from "./setup.js";
 import { VIDEO_COVER_PLATFORMS } from "./video-cover-platforms.generated.js";
 
@@ -19,13 +19,36 @@ const setupOptions = {
 } as const;
 const loginOptions = { key: setupOptions.key, yes: setupOptions.yes };
 const listOptions = { limit: { type: "string" } } as const;
-const publishOptions = {
+const scheduleOptions = {
   confirmed: { type: "boolean" },
   "idempotency-key": { type: "string" },
 } as const;
+const waitOption = { wait: { type: "boolean" } } as const;
+const publishOptions = { ...scheduleOptions, ...waitOption } as const;
+// The publisher keeps a browser open for at most 20 minutes; a queue comes on top.
+const PUBLICATION_WAIT_MS = 30 * 60_000;
+const PUBLICATION_POLL_MS = 3_000;
+const contentInputOptions = {
+  format: { type: "string" },
+  "content-file": { type: "string" },
+  "images-from": { type: "string" },
+  title: { type: "string" },
+  platform: { type: "string" },
+  account: { type: "string" },
+  media: { type: "string" },
+} as const;
 const draftOptions = {
+  ...contentInputOptions,
+  "idempotency-key": { type: "string" },
   cover: { type: "string" },
   "cover-media-id": { type: "string" },
+} as const;
+const updateOptions = {
+  format: { type: "string" },
+  "content-file": { type: "string" },
+  "images-from": { type: "string" },
+  title: { type: "string" },
+  media: { type: "string" },
 } as const;
 const confirmedOption = {
   confirmed: { type: "boolean" },
@@ -33,6 +56,21 @@ const confirmedOption = {
 const warmupRunOptions = {
   ...confirmedOption,
   timezone: { type: "string" },
+} as const;
+const profileOptions = {
+  fresh: { type: "boolean" },
+  platform: { type: "string" },
+  name: { type: "string" },
+  bio: { type: "string" },
+  avatar: { type: "string" },
+  banner: { type: "string" },
+  website: { type: "string" },
+  location: { type: "string" },
+  confirmed: { type: "boolean" },
+  "ack-risk": { type: "boolean" },
+  review: { type: "boolean" },
+  "idempotency-key": { type: "string" },
+  wait: { type: "boolean" },
 } as const;
 const commentsOptions = {
   view: { type: "string" },
@@ -60,37 +98,24 @@ const analyticsOptions = {
   view: { type: "string" },
   page: { type: "string" },
 } as const;
-const runnerOptions = {
-  token: { type: "string" },
-  url: { type: "string" },
-  "publisher-url": { type: "string" },
-  "publisher-secret": { type: "string" },
-  "data-dir": { type: "string" },
-  "media-dir": { type: "string" },
-  headed: { type: "boolean" },
-  headless: { type: "boolean" },
-  "poll-ms": { type: "string" },
-} as const;
-
 const usage = {
   setup: "setup [--dry-run] [--yes] [--key KEY] [--only claude,codex,cursor]",
   login: "login [--yes] [--key KEY]",
   doctor: "doctor",
   mcp: "mcp",
-  runner: "runner <start|status> [--token TOKEN] [--url APP_URL] [--publisher-url URL] [--publisher-secret SECRET] [--headed | --headless] [--poll-ms N]",
   accounts: "accounts",
   usage: "usage",
   rules: "rules [platform] [--account ID]",
   posts: "posts [--status STATUS] [--limit N]",
   post: "post ID",
-  publication: "publication ID",
+  publication: "publication ID [--wait]",
   media: "media [--limit N]",
   upload: "upload FILE_OR_PUBLIC_URL [--poster FILE]",
-  validate: "validate JSON|@FILE|-",
-  draft: "draft JSON|@FILE|- [--cover FILE | --cover-media-id ID]",
-  update: "update ID JSON|@FILE|-",
+  validate: "validate [JSON|@FILE|-] [--content-file FILE [--images-from DIR]] [--format plain|markdown|html] [--title TEXT] [--platform ID] [--account ID] [--media ID1,ID2]",
+  draft: "draft [JSON|@FILE|-] [--content-file FILE [--images-from DIR]] [--format plain|markdown|html] [--title TEXT] [--platform ID] [--account ID] [--media ID1,ID2] [--idempotency-key KEY] [--cover FILE | --cover-media-id ID]",
+  update: "update ID [JSON|@FILE|-] [--content-file FILE [--images-from DIR]] [--format plain|markdown|html] [--title TEXT] [--media ID1,ID2]",
   delete: "delete ID",
-  publish: "publish ID --idempotency-key KEY --confirmed",
+  publish: "publish ID --idempotency-key KEY --confirmed [--wait]",
   schedule: "schedule ID ISO_TIME --idempotency-key KEY --confirmed",
   cancel: "cancel SCHEDULE_ID",
   comments: "comments [--view VIEW] [--platform PLATFORM] [--account ID] [--cursor CURSOR] [--limit N]",
@@ -104,6 +129,7 @@ const usage = {
   warmup: "warmup ACCOUNT_ID",
   "warmup-update": "warmup-update ACCOUNT_ID JSON|@FILE|- --confirmed",
   "warmup-run": "warmup-run ACCOUNT_ID [--timezone TZ] --confirmed",
+  profile: "profile <rules [PLATFORM] | get ACCOUNT_ID [--fresh] | plan ACCOUNT_ID [FIELDS] | apply ACCOUNT_ID [FIELDS] (--confirmed | --review) [--ack-risk] [--idempotency-key KEY] [--wait] | status UPDATE_ID>",
 };
 type Command = keyof typeof usage;
 
@@ -120,13 +146,39 @@ Use --version or <command> --help for more information.
 `;
 }
 
+/** `--media A --media B` means the same as `--media A,B`. */
+function joinMediaFlags(args: string[]): string[] {
+  const rest: string[] = [];
+  const media: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--") {
+      rest.push(...args.slice(index));
+      break;
+    }
+    if (arg === "--media" && args[index + 1] !== undefined && !args[index + 1].startsWith("-")) media.push(args[(index += 1)]);
+    else if (arg.startsWith("--media=")) media.push(arg.slice("--media=".length));
+    else rest.push(arg);
+  }
+  return media.length > 0 ? [`--media=${media.join(",")}`, ...rest] : args;
+}
+
 function parse<T extends NonNullable<ParseArgsConfig["options"]>>(command: Command, args: string[], options: T, min = 0, max = min) {
+  let repeated: string | undefined;
   try {
-    const parsed = parseArgs({ args, options, allowPositionals: true });
-    if (parsed.positionals.length >= min && parsed.positionals.length <= max) return parsed;
+    const parsed = parseArgs({ args: joinMediaFlags(args), options, allowPositionals: true, tokens: true });
+    // The parser keeps the last of a repeated flag and drops the others unsaid.
+    const seen = new Set<string>();
+    for (const token of parsed.tokens) {
+      if (token.kind !== "option" || options[token.name]?.type !== "string") continue;
+      if (seen.has(token.name)) repeated = token.name;
+      seen.add(token.name);
+    }
+    if (!repeated && parsed.positionals.length >= min && parsed.positionals.length <= max) return parsed;
   } catch {
     // Argument parser errors may include the user's raw input.
   }
+  if (repeated) throw new Error(`Use --${repeated} only once.`);
   throw new Error(help(command));
 }
 
@@ -198,6 +250,294 @@ function definedArgs(entries: Record<string, unknown>): Record<string, unknown> 
   return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
 }
 
+const VALID_CONTENT_FORMATS = new Set(["plain", "markdown", "html"]);
+
+function inferFormatFromPath(filePath: string): "plain" | "markdown" | "html" {
+  const lower = filePath.trim().toLowerCase();
+  if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "markdown";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  return "plain";
+}
+
+async function applyContentFlags(
+  payload: Record<string, unknown>,
+  values: {
+    format?: string;
+    "content-file"?: string;
+    title?: string;
+    platform?: string;
+    account?: string;
+    media?: string;
+    "idempotency-key"?: string;
+  },
+): Promise<Record<string, unknown>> {
+  const next = { ...payload };
+  const contentFile = values["content-file"];
+  if (contentFile !== undefined) {
+    if (!contentFile.trim()) throw new Error("--content-file requires a file path.");
+    if ("content" in next) {
+      throw new Error("Supply the post body once, using --content-file or JSON content.");
+    }
+    try {
+      next.content = await readFile(contentFile, "utf8");
+    } catch {
+      throw new Error(`Could not read content file: ${contentFile}`);
+    }
+  }
+  if (values.format !== undefined) {
+    const normalized = values.format.trim().toLowerCase();
+    if (!VALID_CONTENT_FORMATS.has(normalized)) {
+      throw new Error("--format must be one of: plain, markdown, html.");
+    }
+    if ("contentFormat" in next && next.contentFormat !== normalized) {
+      throw new Error("Supply content format once, using --format or JSON contentFormat.");
+    }
+    next.contentFormat = normalized;
+  } else if (contentFile !== undefined && !("contentFormat" in next)) {
+    // A `.txt` file says so too: replacing a Markdown draft with it must not
+    // leave its `*` and `#` to be read as formatting.
+    const inferred = inferFormatFromPath(contentFile);
+    if (inferred !== "plain" || /\.(?:txt|text)$/i.test(contentFile.trim())) {
+      next.contentFormat = inferred;
+    }
+  }
+  if (values.title !== undefined) {
+    if ("title" in next) throw new Error("Supply the title once, using --title or JSON title.");
+    next.title = values.title;
+  }
+  if (values.platform !== undefined) {
+    if (!values.platform.trim()) throw new Error("--platform requires a platform ID.");
+    if ("platform" in next) throw new Error("Supply the platform once, using --platform or JSON platform.");
+    next.platform = values.platform.trim();
+  }
+  if (values.account !== undefined) {
+    if (!values.account.trim()) throw new Error("--account requires a connected account ID.");
+    if ("targetAccounts" in next) throw new Error("Supply the target account once, using --account or JSON targetAccounts.");
+    next.targetAccounts = [values.account.trim()];
+  }
+  if (values.media !== undefined) {
+    if ("mediaIds" in next) throw new Error("Supply media IDs once, using --media or JSON mediaIds.");
+    const ids = values.media.split(",").map((id) => id.trim()).filter(Boolean);
+    next.mediaIds = ids;
+  }
+  if (values["idempotency-key"] !== undefined) {
+    if (!values["idempotency-key"].trim()) throw new Error("--idempotency-key requires a non-empty key.");
+    if ("idempotencyKey" in next) {
+      throw new Error("Supply the idempotency key once, using --idempotency-key or JSON idempotencyKey.");
+    }
+    next.idempotencyKey = values["idempotency-key"].trim();
+  }
+  return next;
+}
+
+const cuidPattern = /^c[a-z0-9]{24}$/;
+
+async function resolveProfileImageArg(
+  api: FreepostClient,
+  raw: string | undefined,
+  kind: "avatar" | "banner",
+): Promise<string | undefined> {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error(`--${kind} requires a media ID or local image path.`);
+  if (cuidPattern.test(trimmed)) return trimmed;
+  const label = kind === "avatar" ? "Avatar image" : "Banner image";
+  const mediaId = await api.uploadImage(trimmed, label, `--${kind}`);
+  console.error(`Uploaded ${kind} ${mediaId}. For retries, you can pass --${kind} ${mediaId}.`);
+  return mediaId;
+}
+
+async function runProfileCommand(api: FreepostClient, args: string[], key?: string) {
+  const { values, positionals } = parse("profile", args, profileOptions, 1, 2);
+  const [subcommand, target] = positionals;
+
+  if (subcommand === "rules") {
+    const result = await callTool(api, {
+      name: "accounts_profileRules",
+      arguments: definedArgs({ platform: target ?? values.platform }),
+    });
+    return emitToolResult(result, key);
+  }
+
+  if (subcommand === "get") {
+    if (!target) throw new Error(help("profile"));
+    const result = await callTool(api, {
+      name: "accounts_profileGet",
+      arguments: definedArgs({ id: target, fresh: values.fresh ? true : undefined }),
+    });
+    return emitToolResult(result, key);
+  }
+
+  if (subcommand === "status") {
+    if (!target) throw new Error(help("profile"));
+    const result = await callTool(api, {
+      name: "accounts_profileStatus",
+      arguments: { id: target },
+    });
+    return emitToolResult(result, key);
+  }
+
+  if (subcommand === "plan" || subcommand === "apply") {
+    if (!target) throw new Error(help("profile"));
+    const mode = values.review ? "review" : "execute";
+    if (subcommand === "apply" && mode === "execute" && !values.confirmed) {
+      throw new Error(help("profile"));
+    }
+
+    const avatarMediaId = await resolveProfileImageArg(api, values.avatar, "avatar");
+    const bannerMediaId = await resolveProfileImageArg(api, values.banner, "banner");
+    const patch = definedArgs({
+      displayName: values.name,
+      bio: values.bio,
+      avatarMediaId,
+      bannerMediaId,
+      website: values.website,
+      location: values.location,
+    });
+    if (Object.keys(patch).length === 0) {
+      throw new Error("Specify at least one profile field (--name, --bio, --avatar, --banner, --website, or --location).");
+    }
+
+    if (subcommand === "plan") {
+      const result = await callTool(api, {
+        name: "accounts_profilePlan",
+        arguments: { id: target, ...patch },
+      });
+      return emitToolResult(result, key);
+    }
+
+    const idempotencyKey = values["idempotency-key"] ?? `cli-profile-${randomUUID()}`;
+    if (!values["idempotency-key"]) {
+      console.error(`Using idempotency key ${idempotencyKey}. Reuse --idempotency-key ${idempotencyKey} on retry.`);
+    }
+    const applyResult = await callTool(api, {
+      name: "accounts_profileApply",
+      arguments: definedArgs({
+        id: target,
+        ...patch,
+        mode,
+        confirmed: values.confirmed ? true : undefined,
+        ackRisk: values["ack-risk"] ? true : undefined,
+        idempotencyKey,
+      }),
+    });
+    if (applyResult.isError || !values.wait) {
+      return emitToolResult(applyResult, key);
+    }
+
+    let current = applyResult;
+    const data = current.structuredContent?.data as { id?: string; status?: string; takeoverUrl?: string | null } | undefined;
+    const updateId = data?.id;
+    let status = data?.status;
+    const deadline = Date.now() + 330_000;
+    while (updateId && (status === "QUEUED" || status === "RUNNING") && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      current = await callTool(api, { name: "accounts_profileStatus", arguments: { id: updateId } });
+      if (current.isError) break;
+      const nextData = current.structuredContent?.data as { status?: string; takeoverUrl?: string | null } | undefined;
+      status = nextData?.status;
+      if (status === "PAUSED_INTERACTION" && nextData?.takeoverUrl) {
+        console.error(`Platform verification required. Complete it in your browser: ${nextData.takeoverUrl}`);
+        break;
+      }
+    }
+    return emitToolResult(current, key);
+  }
+
+  throw new Error(help("profile"));
+}
+
+function emitToolResult(
+  result: Awaited<ReturnType<typeof callTool>>,
+  key?: string,
+) {
+  if (result.isError) {
+    console.error(redactSecret(result.content.map(content => content.type === "text" ? content.text : "").join("\n"), key));
+    process.exitCode = 1;
+    return;
+  }
+  writeJson(result.structuredContent ?? result.content, key);
+}
+
+type PublicationState = {
+  deliveryId?: string;
+  status?: string;
+  outcome?: { status?: string; deliveryId?: string; verification?: { url: string; expiresAt: string } };
+};
+
+/**
+ * A platform can stop a publication and ask its owner for a code. Say so as soon
+ * as it is known, on stderr, and with --wait stay until the result is in.
+ */
+async function followPublication(
+  api: FreepostClient,
+  first: Awaited<ReturnType<typeof callTool>>,
+  wait: boolean,
+) {
+  let current = first;
+  let announced = "";
+  const deadline = Date.now() + PUBLICATION_WAIT_MS;
+  for (;;) {
+    const data = current.structuredContent?.data as PublicationState | undefined;
+    const outcome = data?.outcome ?? data;
+    const id = outcome?.deliveryId;
+    if (current.isError || outcome?.status !== "pending" || !id) return current;
+    const verification = data?.outcome?.verification;
+    if (verification && verification.url !== announced) {
+      announced = verification.url;
+      console.error(`Verification required. Open ${verification.url} before ${new Date(verification.expiresAt).toLocaleTimeString()}. The same post continues afterwards; do not publish it again.`);
+    }
+    if (!wait) {
+      if (!verification) console.error(`Not finished yet. Run "freepost publication ${id} --wait" to follow it; it tells you if the platform asks for a verification.`);
+      return current;
+    }
+    if (Date.now() >= deadline) return current;
+    await new Promise(resolve => setTimeout(resolve, PUBLICATION_POLL_MS));
+    const next = await callTool(api, { name: "publications_get", arguments: { id } });
+    if (next.isError) return next;
+    current = next;
+  }
+}
+
+/**
+ * An article file's local images travel with it: upload them, point the text at
+ * them and attach them. An update keeps attachments the old text did not show.
+ */
+async function withArticleImages(
+  api: FreepostClient,
+  payload: Record<string, unknown>,
+  files: { "content-file"?: string; "images-from"?: string },
+  postId?: string,
+): Promise<Record<string, unknown>> {
+  const { "content-file": file, "images-from": imagesFrom } = files;
+  if (imagesFrom !== undefined && (file === undefined || !imagesFrom.trim())) throw new Error("--images-from names a folder for the images of --content-file.");
+  const { content, contentFormat: format, mediaIds } = payload;
+  if (file === undefined || typeof content !== "string" || (format !== "markdown" && format !== "html")) return payload;
+  if (mediaIds !== undefined && (!Array.isArray(mediaIds) || !mediaIds.every(id => typeof id === "string"))) {
+    throw new Error("mediaIds must be a list of media IDs.");
+  }
+  const article = await uploadArticleImages(api, { content, format, file, imagesFrom });
+  let attached: string[] = mediaIds ?? [];
+  if (mediaIds === undefined && postId !== undefined) {
+    const result = await api.callTool({ name: "posts_get", arguments: { id: postId } });
+    const post = result.structuredContent?.data as { content?: string; contentFormat?: string; media?: Array<{ id: string; position: number }> } | undefined;
+    if (result.isError || !Array.isArray(post?.media)) {
+      const message = result.content.map(item => item.type === "text" ? item.text : "").join("\n");
+      throw new Error(`Could not read the post's current attachments. ${message}`.trim());
+    }
+    const current = [...post.media].sort((a, b) => a.position - b.position).map(item => item.id);
+    const before = post.contentFormat === "markdown" || post.contentFormat === "html"
+      ? inlineMediaIds(post.content ?? "", post.contentFormat, current).ids
+      : new Set<string>();
+    const now = inlineMediaIds(article.content, format, current);
+    attached = now.byIndex ? current : current.filter(id => !before.has(id) || now.ids.has(id));
+    if (!article.mediaIds.length && attached.length === current.length) return payload;
+  } else if (!article.mediaIds.length) {
+    return payload;
+  }
+  return { ...payload, content: article.content, mediaIds: [...new Set([...attached, ...article.mediaIds])] };
+}
+
 function parseIntegerFlag(raw: string | undefined, flag: string, min: number, max: number): number | undefined {
   if (raw === undefined) return undefined;
   if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max) {
@@ -221,16 +561,25 @@ async function toolInput(api: FreepostClient, command: Command, args: string[]):
     case "delete":
     case "cancel": {
       const tools = { post: "posts_get", publication: "publications_get", delete: "posts_delete", cancel: "schedules_cancel" };
-      const { positionals: [id] } = parse(command, args, {}, 1);
+      const { positionals: [id] } = parse(command, args, command === "publication" ? waitOption : {}, 1);
       return { name: tools[command], arguments: { id } };
     }
     case "validate": {
-      const { positionals: [input] } = parse(command, args, {}, 1);
-      return { name: "posts_validate", arguments: await jsonInput(input) };
+      const { values, positionals: [input] } = parse(command, args, contentInputOptions, 0, 1);
+      if (!input && values["content-file"] === undefined) throw new Error(help(command));
+      const base = input ? await jsonInput(input) : {};
+      return { name: "posts_validate", arguments: await withArticleImages(api, await applyContentFlags(base, values), values) };
     }
     case "draft": {
-      const { values, positionals: [input] } = parse(command, args, draftOptions, 1);
-      const draft = await jsonInput(input);
+      const { values, positionals: [input] } = parse(command, args, draftOptions, 0, 1);
+      if (!input && values["content-file"] === undefined) throw new Error(help(command));
+      const written = await applyContentFlags(input ? await jsonInput(input) : {}, values);
+      const draft = await withArticleImages(api, written, values);
+      // A cover is uploaded first, so its retry needs a key the caller already has.
+      if (draft.idempotencyKey === undefined && values.cover === undefined) {
+        draft.idempotencyKey = `cli-draft-${randomUUID()}`;
+        console.error(`Using idempotency key ${draft.idempotencyKey}. Reuse --idempotency-key ${draft.idempotencyKey} on retry.`);
+      }
       const coverPath = values.cover;
       const coverMediaId = values["cover-media-id"];
       if (coverPath !== undefined || coverMediaId !== undefined) {
@@ -250,12 +599,16 @@ async function toolInput(api: FreepostClient, command: Command, args: string[]):
       return { name: "posts_create", arguments: draft };
     }
     case "update": {
-      const { positionals: [id, input] } = parse(command, args, {}, 2);
-      return { name: "posts_update", arguments: { ...await jsonInput(input), id } };
+      const { values, positionals: [id, input] } = parse(command, args, updateOptions, 1, 2);
+      if (!input && values["content-file"] === undefined && values.format === undefined && values.title === undefined && values.media === undefined) {
+        throw new Error(help(command));
+      }
+      const base = input ? await jsonInput(input) : {};
+      return { name: "posts_update", arguments: { ...(await withArticleImages(api, await applyContentFlags(base, values), values, id)), id } };
     }
     case "publish":
     case "schedule": {
-      const { values, positionals: [id, scheduledAt] } = parse(command, args, publishOptions, command === "publish" ? 1 : 2);
+      const { values, positionals: [id, scheduledAt] } = parse(command, args, command === "publish" ? publishOptions : scheduleOptions, command === "publish" ? 1 : 2);
       if (!values.confirmed || !values["idempotency-key"]) throw new Error(help(command));
       return {
         name: command === "publish" ? "posts_publish" : "posts_schedule",
@@ -386,6 +739,10 @@ async function verifyKey(key: string) {
 async function main([command, ...args]: string[]) {
   if (!command || command === "--help" || command === "-h") return console.log(help());
   if (command === "--version" || command === "-v") return console.log(version);
+  // `npx freepost runner start` in an existing script picks up this version by itself.
+  if (command === "runner") {
+    throw new Error("The runner command was removed. Open Freepost Desktop on this computer instead: https://freepost.io/download");
+  }
   if (!Object.hasOwn(usage, command)) throw new Error("Unknown command. Run freepost --help.");
   const name = command as Command;
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) return console.log(help(name));
@@ -407,28 +764,6 @@ async function main([command, ...args]: string[]) {
     parse(name, args, {});
     return runMcp();
   }
-  if (name === "runner") {
-    const { values, positionals: [subcommand] } = parse(name, args, runnerOptions, 1, 1);
-    if (subcommand !== "start" && subcommand !== "status") {
-      throw new Error(help(name));
-    }
-    if (subcommand === "status") {
-      const config = await resolveRunnerConfig(values, process.env, { requirePublisherSecret: false });
-      const status = await checkRunnerStatus({ config });
-      writeJson(status, config.token);
-      if (!status.cloud.reachable) process.exitCode = 1;
-      return;
-    }
-    const config = await resolveRunnerConfig(values, process.env, { requirePublisherSecret: true });
-    let pollMs: number | undefined;
-    if (values["poll-ms"] !== undefined) {
-      if (!/^\d+$/.test(values["poll-ms"]) || Number(values["poll-ms"]) < 200 || Number(values["poll-ms"]) > 60_000) {
-        throw new Error("--poll-ms must be an integer from 200 to 60000.");
-      }
-      pollMs = Number(values["poll-ms"]);
-    }
-    return runLocalRunnerDaemon({ config, pollMs });
-  }
 
   const key = await readApiKey();
   const api = new FreepostClient(key);
@@ -438,13 +773,14 @@ async function main([command, ...args]: string[]) {
       const { values, positionals: [source] } = parse(name, args, { poster: { type: "string" } } as const, 1);
       return writeJson(await api.upload(source, values.poster), key);
     }
-    const result = await callTool(api, await toolInput(api, name, args));
-    if (result.isError) {
-      console.error(redactSecret(result.content.map(content => content.type === "text" ? content.text : "").join("\n"), key));
-      process.exitCode = 1;
-      return;
+    if (name === "profile") {
+      return await runProfileCommand(api, args, key);
     }
-    writeJson(result.structuredContent ?? result.content, key);
+    const result = await callTool(api, await toolInput(api, name, args));
+    if (name === "publish" || name === "publication") {
+      return emitToolResult(await followPublication(api, result, args.includes("--wait")), key);
+    }
+    emitToolResult(result, key);
   } catch (error) {
     throw new Error(redactSecret(error instanceof Error ? error.message : "Freepost command failed.", key));
   } finally {
@@ -464,11 +800,7 @@ try {
 } catch (error) {
   const secrets = [
     extractFlagValue(process.argv, "--key"),
-    extractFlagValue(process.argv, "--token"),
-    extractFlagValue(process.argv, "--publisher-secret"),
     process.env.FREEPOST_API_KEY,
-    process.env.FREEPOST_RUNNER_TOKEN,
-    process.env.PUBLISHER_SERVICE_SECRET,
   ];
   let message = error instanceof Error ? error.message : "Freepost command failed.";
   for (const secret of secrets) message = redactSecret(message, secret);

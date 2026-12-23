@@ -27,6 +27,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Platform image posts | Alipay describes an image post format with a 5–30-character title and body up to 900 characters. Freepost supports video posts here. | researched, 2026-11-11, opendocs.alipay.com |
 | Content policy | Alipay prohibits misleading or exaggerated claims and claims to prevent, treat or cure disease. | researched, 2026-11-11, opendocs.alipay.com |
 | Title and tags | The publisher gives the combined video title and its separate tags 30 characters. It consumes up to five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/alipay.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (支付宝生活号实名主体与唯一标识不可自动修改。) _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile displayName**: interactive; 2–20 chars; limit: 个人 2 次 / 自然月；商家/机构 1 次 / 自然月; moderation review _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile bio**: interactive; max 120 chars; limit: 1 次 / 自然月; moderation review _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile avatar**: interactive; 1:1 (rec 800×800); limit: 1 次 / 自然月; moderation review _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile banner**: auto; 3:1 (rec 1500×500); limit: 背景头图无次数限制; moderation review _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile website**: Unsupported _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(researched, 2026-12-20, 支付宝生活号官方基础资料修改规范)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

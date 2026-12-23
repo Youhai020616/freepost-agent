@@ -26,6 +26,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Video attachments | Attach at most one video. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Media combination | Attach images or one video. Freepost rejects mixed image and video attachments. | configured, 2026-11-20, apps/web/src/lib/posts/media-rules.ts |
 | Structured tags | The publisher consumes at most 10 separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/facebook_page.py |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Facebook Page @username changes disrupt page URLs; forbidden in Freepost.) _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile displayName**: interactive; 2–75 chars; limit: 7-day lock after approval; 60-day admin cooldown; moderation review; Requires Meta review and prevents unpublishing or renaming for 7 days (up to 60 days for recent changes). _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile bio**: auto; max 255 chars _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile banner**: auto; 3:1 (rec 1500×500) _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile website**: auto; max 200 chars _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, facebook.com/help Page name change policy)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, facebook.com/help Page name change policy)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

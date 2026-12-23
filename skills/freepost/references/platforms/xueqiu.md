@@ -13,7 +13,7 @@ Measured rules come from a live composer. Researched rules come from published s
 | --- | --- | --- |
 | Title field | Required separate title | researched, 2026-11-11, xueqiu.com help (long articles require a title) |
 | Title minimum | Unknown | — |
-| Title maximum | 100 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
+| Title maximum | 50 | measured, 2026-12-15, mp.xueqiu.com/writeV2/ composer (maxWord: 50, charsetLength counts Latin U+0000–U+00FF as 0.5 and CJK as 1) |
 | Body maximum | 20000 | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
 | Body counting | Unicode code points, including hashtags. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
 | Media requirement | optional | configured, 2026-11-20, packages/types/platforms.json and apps/web/src/lib/publishers/browser-platforms.ts |
@@ -23,9 +23,23 @@ Measured rules come from a live composer. Researched rules come from published s
 | Cover | Unknown | — |
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
+| Title counting | A Latin character (U+0000 to U+00FF) counts as half a character and the total rounds up; at most 50 weighted words (50 Chinese or 100 ASCII characters). | measured, 2026-12-15, mp.xueqiu.com/writeV2/ composer charsetLength (maxWord: 50) |
 | Image formats | The publisher accepts GIF, JPEG or PNG images for articles. | configured, 2026-11-20, services/publisher/flows/xueqiu.py |
 | Creation declaration | The publisher selects 本文包含AI生成内容 for AI-generated media and 不添加创作声明 otherwise. | configured, 2026-11-20, services/publisher/flows/xueqiu.py |
 | Topic marks | The editor turns the text between two # marks into a topic link (#话题#); single-# hashtags pair up across words into wrong topics. Freepost cannot yet verify linked topics, so a Xueqiu post with two or more # marks is refused before it is queued. | measured, 2026-11-27, mp.xueqiu.com editor: "#AIAgent #浏览器自动化 #AI工具" became links "#AIAgent #" and "#AI工具 #" |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (雪球底层 UID 不可修改。) _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile displayName**: interactive; 2–18 chars; limit: 生效后 30 天内不能再改；认证大 V/机构不可自助改; badge risk: 认证大 V 或机构号无法自助修改昵称，需联系客服复审。; moderation review; 4–18 个字符，1 个汉字算 2 个。 _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile bio**: auto; max 200 chars; limit: 生效后 30 天内最多改 3 次; moderation review; 严禁导流联系方式或违规荐股表述。 _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); moderation review _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile fields Freepost can change**: bio _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(measured, 2026-12-23, xueqiu.com/setting/user/info)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

@@ -27,6 +27,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Structured tags | The publisher consumes at most 15 separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/youtube.py |
 | Visibility | The publisher selects Public visibility. | configured, 2026-11-20, services/publisher/flows/youtube.py |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (YouTube @handle carries a 14-day cooldown (2 per 14 days); forbidden in Freepost.) _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile displayName**: auto; 1–50 chars; limit: 2 per 14 days; badge risk: Changing a verified YouTube channel's name removes its verification badge. _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile bio**: auto; max 1000 chars _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile banner**: auto; 16:9 (rec 2048×1152) _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile website**: Unsupported _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, YouTube Studio channel customization)_
+- **Profile fields Freepost can change**: bio _(measured, 2026-12-23, YouTube Studio channel customization)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

@@ -36,6 +36,12 @@ const confirmationTools = new Set([
 ]);
 
 function addConfirmation(tool: Tool): Tool {
+  if (tool.name === "accounts_profileApply") {
+    return {
+      ...tool,
+      description: `${tool.description ?? ""} Ask the user for explicit approval before calling with mode: "execute" and confirmed: true, or use mode: "review" to submit to the Web Operations Review Inbox.`.trim(),
+    };
+  }
   if (!confirmationTools.has(tool.name)) return tool;
   return {
     ...tool,
@@ -52,6 +58,21 @@ function addConfirmation(tool: Tool): Tool {
 }
 
 export async function callTool(api: FreepostClient, params: CallToolRequest["params"], signal?: AbortSignal) {
+  if (params.name === "accounts_profileApply") {
+    const rawArgs = params.arguments ?? {};
+    const mode = typeof rawArgs.mode === "string" ? rawArgs.mode : "execute";
+    if (mode !== "review" && rawArgs.confirmed !== true) {
+      return {
+        isError: true,
+        content: [{
+          type: "text" as const,
+          text: 'Ask the user for explicit approval and pass confirmed: true before updating an account profile (or pass mode: "review" to send the change to the Web Operations Review Inbox).',
+        }],
+      };
+    }
+    // Keep confirmed in params.arguments because accounts.profileApply validates it on the server.
+    return api.callTool(params, signal);
+  }
   if (!confirmationTools.has(params.name)) return api.callTool(params, signal);
   const { confirmed, ...args } = params.arguments ?? {};
   if (confirmed !== true) {

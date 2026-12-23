@@ -24,6 +24,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
 | Text attachments | Threads has a separate 10,000-character text attachment feature. Freepost does not support it. | researched, 2026-11-11, threads.com (text attachments announcement) |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Threads handle is bound to Instagram @username (14-day cooldown); forbidden in Freepost.) _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile displayName**: app_only; 1–64 chars; limit: 2 per 14 days (synced with Instagram); Threads display name is synced from Instagram Account Center. _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile bio**: auto; max 150 chars _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile banner**: Unsupported _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile website**: auto; max 200 chars _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, Meta Account Center & Threads profile rules)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { basename } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -144,24 +145,42 @@ export class FreepostClient {
     return this.uploadMedia(key, form);
   }
 
-  async uploadCover(path: string): Promise<string> {
-    const key = await requireApiKey(this.explicitKey);
-    const image = await uploadFile(path, "Video cover image", 10);
+  /** The key's workspace as a name for local records, without the key itself. */
+  async workspaceFingerprint(): Promise<string> {
+    return createHash("sha256").update(`${apiUrl()}\n${await requireApiKey(this.explicitKey)}`).digest("hex");
+  }
+
+  async hasImage(id: string): Promise<boolean> {
+    return (await this.getMediaMime(id).catch(() => "")).startsWith("image/");
+  }
+
+  async checkImage(path: string, label = "Image", flagHint = "image"): Promise<Blob> {
+    const image = await uploadFile(path, label, 10);
     const header = Buffer.from(await image.slice(0, 12).arrayBuffer());
     const isImage = header.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
       || header.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
       || ["GIF87a", "GIF89a"].includes(header.toString("ascii", 0, 6))
       || (header.toString("ascii", 0, 4) === "RIFF" && header.toString("ascii", 8, 12) === "WEBP");
-    if (!isImage) throw new Error("--cover needs a local JPEG, PNG, GIF or WebP image.");
+    if (!isImage) throw new Error(`${flagHint} needs a local JPEG, PNG, GIF or WebP image.`);
+    return image;
+  }
+
+  async uploadImage(path: string, label = "Image", flagHint = "image"): Promise<string> {
+    const key = await requireApiKey(this.explicitKey);
+    const image = await this.checkImage(path, label, flagHint);
     const form = new FormData();
     form.set("file", image, basename(path));
     const payload = await this.uploadMedia(key, form);
     const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
     if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "string" || !/^c[a-z0-9]{24}$/.test(data.id)
       || !("mime" in data) || typeof data.mime !== "string" || !data.mime.startsWith("image/")) {
-      throw new Error("Freepost did not return a cover image ID from the upload.");
+      throw new Error(`Freepost did not return an image ID from the ${label.toLowerCase()} upload.`);
     }
     return data.id;
+  }
+
+  async uploadCover(path: string): Promise<string> {
+    return this.uploadImage(path, "Video cover image", "--cover");
   }
 
   private async uploadMedia(key: string, body: FormData | string) {

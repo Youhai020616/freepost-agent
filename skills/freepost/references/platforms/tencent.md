@@ -27,6 +27,19 @@ Measured rules come from a live composer. Researched rules come from published s
 | Custom video cover | Set targetSettings.coverMediaId to a stored workspace image ID and keep only the video in mediaIds. Freepost center-crops portrait images to 3:4 for the profile card, landscape images to 4:3 when the share card is available and square images to both available slots. Portrait videos offer only 3:4. WeChat Channels chooses covers for unfilled slots. A successful publication can carry a COVER_NOT_APPLIED warning. | configured, 2026-11-22, services/publisher/flows/tencent.py |
 | Structured tags | The publisher consumes at most five separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/tencent.py |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (微信视频号底层标识不可修改。) _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile displayName**: interactive; 2–20 chars; limit: 自然年最多 5 次（1 月 1 日重置，不可含空格或重名）; badge risk: 已认证视频号改名必须先取消认证再重新提交认证。; moderation review; 需微信扫码确认，禁止含空格。 _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile bio**: interactive; max 200 chars; moderation review; 需微信扫码确认并等待审核。 _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile avatar**: interactive; 1:1 (rec 800×800); moderation review; 需微信扫码确认并等待审核。 _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile banner**: Unsupported _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile website**: Unsupported _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile anti-diversion**: Strictly forbids WeChat/QQ/phone numbers or external URLs in bio/avatar. _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, 微信视频号运营规范)_
+- **Profile maintenance lock**: Platform may temporarily pause all profile edits globally during sensitive maintenance periods. _(researched, 2026-12-20, 微信视频号运营规范)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

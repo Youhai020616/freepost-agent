@@ -27,6 +27,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Platform photo posts | TikTok photo posts allow a 90-character title, a 4,000-character description and up to 35 images. Freepost publishes the video format here. | researched, 2026-11-11, TikTok Content Posting API documentation, as recorded by speedrunsocial.com and adaptlypost.com |
 | Structured tags | The browser publisher consumes at most 10 separate tags when the caller path provides them. | configured, 2026-11-20, services/publisher/flows/tiktok.py |
 | Video duration and size limits | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (TikTok @username has a 30-day cooldown and changes profile URL; forbidden in Freepost.) _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile displayName**: interactive; 1–30 chars; limit: 1 per 7 days; May require interactive verification on some accounts. _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile bio**: auto; max 80 chars _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile banner**: Unsupported _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile website**: app_only; max 200 chars; TikTok bio links require Business registration or >=1,000 followers in the mobile app. _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile location**: Unsupported _(measured, 2026-12-23, tiktok.com edit profile dialog)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(measured, 2026-12-23, tiktok.com edit profile dialog)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

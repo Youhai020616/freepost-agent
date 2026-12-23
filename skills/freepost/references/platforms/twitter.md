@@ -28,6 +28,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Language | There is no language requirement. | measured, 2026-11-08, docs/social/x/x-platform-rules.md at 73bfd64 |
 | Bare domains | Freepost counts a bare domain as text. The 23-unit rule is confirmed for URLs with a scheme. The platform's counting of bare domains is unverified. | configured, 2026-11-20, packages/types/src/platform-content.ts (Freepost draft-fit check) |
 | Premium long post limit | Unknown | — |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (Changing @handle breaks inbound links and triggers X Premium re-review; forbidden in Freepost.) _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile displayName**: auto; 1–50 chars; limit: Locked during X Premium review; badge risk: X Premium blue checkmark is temporarily removed and profile edits lock while under review. _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile bio**: auto; max 160 chars _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile avatar**: auto; 1:1 (rec 800×800); limit: Locked during X Premium review; badge risk: On X Premium accounts, changing profile photo temporarily removes the blue checkmark during review. _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile banner**: auto; 3:1 (rec 1500×500) _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile website**: auto; max 100 chars _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile location**: auto; max 30 chars _(measured, 2026-12-23, x.com/settings/profile)_
+- **Profile fields Freepost can change**: location _(measured, 2026-12-23, x.com/settings/profile)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.

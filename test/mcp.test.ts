@@ -383,7 +383,7 @@ describe("stdio MCP proxy", () => {
 
   it("reports the versions, scopes and plan for the same authenticated credential", async () => {
     await expect(getDiagnostics(readOnlyKey)).resolves.toEqual({
-      apiKeyValid: true, cliVersion: "0.3.1", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
+      apiKeyValid: true, cliVersion: "0.5.0", serverVersion: "9.8.7", plan: "team", scopes: ["posts:read"],
     });
   });
 
@@ -405,11 +405,11 @@ describe("stdio MCP proxy", () => {
       vi.stubEnv("FREEPOST_API_KEY", undefined);
       vi.stubEnv("HOME", emptyHome);
       const mcp = await connect();
-      expect(mcp.getServerVersion()).toEqual({ name: "freepost", version: "0.3.1" });
+      expect(mcp.getServerVersion()).toEqual({ name: "freepost", version: "0.5.0" });
       expect(mcp.getServerCapabilities()).toMatchObject({ tools: {}, resources: {}, prompts: {} });
 
       const { tools } = await mcp.listTools();
-      expect(tools).toHaveLength(24);
+      expect(tools).toHaveLength(29);
       for (const tool of tools) {
         expect(tool.title).toBeTruthy();
         expect(tool.annotations?.title).toBe(tool.title);
@@ -439,6 +439,7 @@ describe("stdio MCP proxy", () => {
         "triage_comment_inbox",
         "weekly_performance_review",
         "review_passive_warmup",
+        "decorate_account_profile",
       ]);
 
       const rendered = await mcp.getPrompt({
@@ -470,7 +471,7 @@ describe("stdio MCP proxy", () => {
   it("falls back to bundled prompts on older servers and proxies live prompts when advertised", async () => {
     const legacy = await connect();
     const fallbackPrompts = await legacy.listPrompts();
-    expect(fallbackPrompts.prompts).toHaveLength(5);
+    expect(fallbackPrompts.prompts).toHaveLength(6);
     const fallbackRendered = await legacy.getPrompt({ name: "weekly_performance_review" });
     expect(fallbackRendered.messages[0].content).toEqual({
       type: "text",

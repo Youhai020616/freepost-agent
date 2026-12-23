@@ -23,6 +23,17 @@ Measured rules come from a live composer. Researched rules come from published s
 | Cover | Unknown | — |
 | Additional required fields | Unknown | — |
 | Additional body length check | Compose and agent access also check the configured body limit in UTF-16 code units. | configured, 2026-11-20, apps/web/src/lib/posts/publish-text.ts and apps/web/src/lib/capability-drafts.ts |
+
+### Profile decoration limits & cooldowns (Pro plan and above)
+
+- **Unique handle (@username / ID)**: Forbidden (LinkedIn public profile slug changes break SEO and inbound links; forbidden in Freepost.) _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile displayName**: interactive; 2–60 chars; limit: No fixed timer; abrupt changes trigger ID lock; badge risk: Abrupt real-name changes frequently trigger LinkedIn government ID verification lockouts (days to 1 week). _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile bio**: auto; max 220 chars; Maps to LinkedIn profile Headline. _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile avatar**: auto; 1:1 (rec 800×800) _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile banner**: auto; 4:1 (rec 1584×396) _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile website**: auto; max 200 chars _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile location**: Unsupported _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
+- **Profile fields Freepost can change**: None yet. Tell the user to change the profile on the platform. _(researched, 2026-12-20, LinkedIn real-name & identity verification policies)_
 <!-- END GENERATED -->
 
 The following writing guidance comes from the internal platform skill.
